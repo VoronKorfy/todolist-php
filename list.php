@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/src/Session.php';
-require_once __DIR__ . '/src/Database/Database.php';
+require_once __DIR__ . '/src/Database/connect.inc.php';
 require_once __DIR__ . '/src/Repository/LookupRepository.php';
 require_once __DIR__ . '/src/Repository/TaskRepository.php';
 
@@ -96,7 +96,7 @@ $exportQuery = http_build_query([
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Task List — TaskManager</title>
+    <title>Task List â€” TaskManager</title>
     <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -177,7 +177,7 @@ $exportQuery = http_build_query([
                 <option value="due_asc" <?= $sort === 'due_asc' ? 'selected' : '' ?>>Sort: Earliest Deadline</option>
                 <option value="due_desc" <?= $sort === 'due_desc' ? 'selected' : '' ?>>Sort: Latest Deadline</option>
                 <option value="created_desc" <?= $sort === 'created_desc' ? 'selected' : '' ?>>Sort: Recently Added</option>
-                <option value="title_asc" <?= $sort === 'title_asc' ? 'selected' : '' ?>>Sort: Title A–Z</option>
+                <option value="title_asc" <?= $sort === 'title_asc' ? 'selected' : '' ?>>Sort: Title Aâ€“Z</option>
             </select>
 
             <label class="checkbox-pill">
@@ -245,7 +245,7 @@ $exportQuery = http_build_query([
                                 </td>
                                 <td>
                                     <?php if ($task->getTags() === []): ?>
-                                        <span class="muted">—</span>
+                                        <span class="muted">â€”</span>
                                     <?php else: ?>
                                         <?php foreach ($task->getTags() as $tag): ?>
                                             <span class="tag-chip">#<?= e($tag->getTagName()) ?></span>

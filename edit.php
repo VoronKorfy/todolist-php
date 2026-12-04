@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/src/Session.php';
-require_once __DIR__ . '/src/Database/Database.php';
+require_once __DIR__ . '/src/Database/connect.inc.php';
 require_once __DIR__ . '/src/Repository/LookupRepository.php';
 require_once __DIR__ . '/src/Repository/TaskRepository.php';
 
@@ -106,8 +106,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <section class="card">
         <h1>Edit Task #<?= $idTask ?></h1>
         <p class="muted">
-            Created: <?= e($task->getCreatedAt() ?? '—') ?> |
-            Last updated: <?= e($task->getUpdatedAt() ?? '—') ?>
+            Created: <?= e($task->getCreatedAt() ?? 'â€”') ?> |
+            Last updated: <?= e($task->getUpdatedAt() ?? 'â€”') ?>
         </p>
 
         <?php if ($errors !== []): ?>

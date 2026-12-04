@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/src/Session.php';
-require_once __DIR__ . '/src/Database/Database.php';
+require_once __DIR__ . '/src/Database/connect.inc.php';
 require_once __DIR__ . '/src/Repository/TaskRepository.php';
 
 Session::start();

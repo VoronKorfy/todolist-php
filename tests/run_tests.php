@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../src/Database/connect.inc.php';
 require_once __DIR__ . '/../src/Repository/TaskRepository.php';
 
 $passed = 0;
@@ -41,31 +41,31 @@ assertTrue(count($repo->getAllPriorities()) >= 4, 'Priorities lookup loaded');
 assertTrue(count($repo->getAllStatuses()) >= 3, 'Statuses lookup loaded');
 assertTrue(count($repo->getAllTags()) >= 3, 'Tags lookup loaded');
 
-// Создаём тестовую задачу со связью Many-to-Many (теги 1 и 2)
+// ÃÂ¡ÃÂ¾ÃÂ·ÃÂ´ÃÂ°Ã‘â€˜ÃÂ¼ Ã‘â€šÃÂµÃ‘ÂÃ‘â€šÃÂ¾ÃÂ²Ã‘Æ’Ã‘Å½ ÃÂ·ÃÂ°ÃÂ´ÃÂ°Ã‘â€¡Ã‘Æ’ Ã‘ÂÃÂ¾ Ã‘ÂÃÂ²Ã‘ÂÃÂ·Ã‘Å’Ã‘Å½ Many-to-Many (Ã‘â€šÃÂµÃÂ³ÃÂ¸ 1 ÃÂ¸ 2)
 $newId = $repo->createTask('__AUTO_TEST_TASK__', 'Unit test note', '2026-12-25', 1, 4, 1, [1, 2]);
 assertTrue($newId > 0, "Created test task with ID={$newId}");
 
-// Поиск и фильтрация по тегу
+// ÃÅ¸ÃÂ¾ÃÂ¸Ã‘ÂÃÂº ÃÂ¸ Ã‘â€žÃÂ¸ÃÂ»Ã‘Å’Ã‘â€šÃ‘â‚¬ÃÂ°Ã‘â€ ÃÂ¸Ã‘Â ÃÂ¿ÃÂ¾ Ã‘â€šÃÂµÃÂ³Ã‘Æ’
 $found = $repo->findFilteredTasks(['search' => '__AUTO_TEST_TASK__', 'idTag' => 2]);
 assertTrue(count($found) === 1 && count($found[0]->getTags()) === 2, 'Filtered by search + M:N tag');
 
-// Обновление статуса на Completed (idStatus = 3)
+// ÃÅ¾ÃÂ±ÃÂ½ÃÂ¾ÃÂ²ÃÂ»ÃÂµÃÂ½ÃÂ¸ÃÂµ Ã‘ÂÃ‘â€šÃÂ°Ã‘â€šÃ‘Æ’Ã‘ÂÃÂ° ÃÂ½ÃÂ° Completed (idStatus = 3)
 $updated = $repo->updateStatus($newId, 3);
 assertTrue($updated === true, 'Updated status to Completed');
 
-// Проверка, что без showCompleted завершённая задача скрыта
+// ÃÅ¸Ã‘â‚¬ÃÂ¾ÃÂ²ÃÂµÃ‘â‚¬ÃÂºÃÂ°, Ã‘â€¡Ã‘â€šÃÂ¾ ÃÂ±ÃÂµÃÂ· showCompleted ÃÂ·ÃÂ°ÃÂ²ÃÂµÃ‘â‚¬Ã‘Ë†Ã‘â€˜ÃÂ½ÃÂ½ÃÂ°Ã‘Â ÃÂ·ÃÂ°ÃÂ´ÃÂ°Ã‘â€¡ÃÂ° Ã‘ÂÃÂºÃ‘â‚¬Ã‘â€¹Ã‘â€šÃÂ°
 $hiddenWhenActiveOnly = $repo->findFilteredTasks(['search' => '__AUTO_TEST_TASK__', 'showCompleted' => false]);
 assertTrue(count($hiddenWhenActiveOnly) === 0, 'Completed task hidden when showCompleted=false');
 
-// Проверка, что со showCompleted=true она видна
+// ÃÅ¸Ã‘â‚¬ÃÂ¾ÃÂ²ÃÂµÃ‘â‚¬ÃÂºÃÂ°, Ã‘â€¡Ã‘â€šÃÂ¾ Ã‘ÂÃÂ¾ showCompleted=true ÃÂ¾ÃÂ½ÃÂ° ÃÂ²ÃÂ¸ÃÂ´ÃÂ½ÃÂ°
 $visibleWhenIncluded = $repo->findFilteredTasks(['search' => '__AUTO_TEST_TASK__', 'showCompleted' => true]);
 assertTrue(count($visibleWhenIncluded) === 1 && $visibleWhenIncluded[0]->getStatusName() === 'Completed', 'Completed task visible when showCompleted=true');
 
-// Проверка защиты от SQL-инъекции через подготовленные выражения
+// ÃÅ¸Ã‘â‚¬ÃÂ¾ÃÂ²ÃÂµÃ‘â‚¬ÃÂºÃÂ° ÃÂ·ÃÂ°Ã‘â€°ÃÂ¸Ã‘â€šÃ‘â€¹ ÃÂ¾Ã‘â€š SQL-ÃÂ¸ÃÂ½Ã‘Å ÃÂµÃÂºÃ‘â€ ÃÂ¸ÃÂ¸ Ã‘â€¡ÃÂµÃ‘â‚¬ÃÂµÃÂ· ÃÂ¿ÃÂ¾ÃÂ´ÃÂ³ÃÂ¾Ã‘â€šÃÂ¾ÃÂ²ÃÂ»ÃÂµÃÂ½ÃÂ½Ã‘â€¹ÃÂµ ÃÂ²Ã‘â€¹Ã‘â‚¬ÃÂ°ÃÂ¶ÃÂµÃÂ½ÃÂ¸Ã‘Â
 $sqli = $repo->findFilteredTasks(['search' => "' OR '1'='1"]);
 assertTrue(count($sqli) === 0, 'SQL injection payload safely neutralized');
 
-// Удаление тестовой задачи (и каскадная очистка tasks_tags)
+// ÃÂ£ÃÂ´ÃÂ°ÃÂ»ÃÂµÃÂ½ÃÂ¸ÃÂµ Ã‘â€šÃÂµÃ‘ÂÃ‘â€šÃÂ¾ÃÂ²ÃÂ¾ÃÂ¹ ÃÂ·ÃÂ°ÃÂ´ÃÂ°Ã‘â€¡ÃÂ¸ (ÃÂ¸ ÃÂºÃÂ°Ã‘ÂÃÂºÃÂ°ÃÂ´ÃÂ½ÃÂ°Ã‘Â ÃÂ¾Ã‘â€¡ÃÂ¸Ã‘ÂÃ‘â€šÃÂºÃÂ° tasks_tags)
 $deleted = $repo->deleteTask($newId);
 assertTrue($deleted === true, 'Deleted test task cleanly');
 
