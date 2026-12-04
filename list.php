@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/src/Session.php';
+require_once __DIR__ . '/src/Layout.php';
 require_once __DIR__ . '/src/Database/connect.inc.php';
 require_once __DIR__ . '/src/Repository/LookupRepository.php';
 require_once __DIR__ . '/src/Repository/TaskRepository.php';
@@ -78,6 +79,7 @@ $categories = $lookupRepo->getAllCategories();
 $priorities = $lookupRepo->getAllPriorities();
 $statuses   = $lookupRepo->getAllStatuses();
 $tags       = $lookupRepo->getAllTags();
+$dueAlerts  = $taskRepo->getDueNotifications(3);
 $flash      = Session::getFlash();
 
 $exportQuery = http_build_query([
@@ -90,27 +92,9 @@ $exportQuery = http_build_query([
     'no_deadline' => $noDeadline ? '1' : '',
     'sort'        => $sort,
 ]);
-?>
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Task List â€” TaskManager</title>
-    <link rel="stylesheet" href="css/style.css">
-</head>
-<body>
-<header class="navbar">
-    <div class="container nav-inner">
-        <a class="brand" href="index.php">TaskManager</a>
-        <nav class="nav-links">
-            <a href="index.php">New Task</a>
-            <a href="list.php" class="active">Task List</a>
-            <a href="dashboard.php">Dashboard</a>
-        </nav>
-    </div>
-</header>
 
+renderHeader('Task List', 'list.php', $dueAlerts);
+?>
 <main class="container">
     <?php if ($flash !== null): ?>
         <div class="alert <?= $flash['type'] === 'error' ? 'alert-error' : 'alert-success' ?>">
@@ -176,8 +160,9 @@ $exportQuery = http_build_query([
                 <option value="priority_desc" <?= $sort === 'priority_desc' ? 'selected' : '' ?>>Sort: Highest Priority</option>
                 <option value="due_asc" <?= $sort === 'due_asc' ? 'selected' : '' ?>>Sort: Earliest Deadline</option>
                 <option value="due_desc" <?= $sort === 'due_desc' ? 'selected' : '' ?>>Sort: Latest Deadline</option>
+                <option value="progress_desc" <?= $sort === 'progress_desc' ? 'selected' : '' ?>>Sort: Highest Progress</option>
                 <option value="created_desc" <?= $sort === 'created_desc' ? 'selected' : '' ?>>Sort: Recently Added</option>
-                <option value="title_asc" <?= $sort === 'title_asc' ? 'selected' : '' ?>>Sort: Title Aâ€“Z</option>
+                <option value="title_asc" <?= $sort === 'title_asc' ? 'selected' : '' ?>>Sort: Title A–Z</option>
             </select>
 
             <label class="checkbox-pill">
@@ -199,6 +184,7 @@ $exportQuery = http_build_query([
                             <th>Task</th>
                             <th>Category</th>
                             <th>Priority</th>
+                            <th>Progress</th>
                             <th>Status (Quick Update)</th>
                             <th>Due Date</th>
                             <th>Tags</th>
@@ -220,6 +206,12 @@ $exportQuery = http_build_query([
                                         <?= e($task->getPriorityLevel()) ?>
                                     </span>
                                 </td>
+                                <td style="min-width:110px;">
+                                    <div style="background:#e5e7eb; border-radius:999px; height:8px; overflow:hidden; margin-bottom:4px;">
+                                        <div style="background:#2563eb; height:100%; width:<?= $task->getProgress() ?>%;"></div>
+                                    </div>
+                                    <span class="muted small"><?= $task->getProgress() ?>%</span>
+                                </td>
                                 <td>
                                     <form method="post" action="list.php" class="inline-form">
                                         <input type="hidden" name="action" value="update_status">
@@ -235,7 +227,8 @@ $exportQuery = http_build_query([
                                 </td>
                                 <td>
                                     <?php if ($task->getDueDate() !== null): ?>
-                                        <?= e($task->getDueDate()) ?>
+                                        <div><?= e($task->getDueDate()) ?></div>
+                                        <small class="muted js-relative-date" data-date="<?= e($task->getDueDate()) ?>"></small>
                                         <?php if ($task->isOverdue()): ?>
                                             <span class="badge badge-danger">Overdue</span>
                                         <?php endif; ?>
@@ -245,7 +238,7 @@ $exportQuery = http_build_query([
                                 </td>
                                 <td>
                                     <?php if ($task->getTags() === []): ?>
-                                        <span class="muted">â€”</span>
+                                        <span class="muted">—</span>
                                     <?php else: ?>
                                         <?php foreach ($task->getTags() as $tag): ?>
                                             <span class="tag-chip">#<?= e($tag->getTagName()) ?></span>
@@ -283,5 +276,4 @@ $exportQuery = http_build_query([
         <?php endif; ?>
     </section>
 </main>
-</body>
-</html>
+<?php renderFooter(); ?>

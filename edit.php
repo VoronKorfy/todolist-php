@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/src/Session.php';
+require_once __DIR__ . '/src/Layout.php';
 require_once __DIR__ . '/src/Database/connect.inc.php';
 require_once __DIR__ . '/src/Repository/LookupRepository.php';
 require_once __DIR__ . '/src/Repository/TaskRepository.php';
@@ -37,6 +38,7 @@ $errors = [];
 $titleTask   = $task->getTitleTask();
 $description = $task->getDescription() ?? '';
 $dueDate     = $task->getDueDate() ?? '';
+$progress    = $task->getProgress();
 $idCategory  = $task->getIdCategory();
 $idPriority  = $task->getIdPriority();
 $idStatus    = $task->getIdStatus();
@@ -47,6 +49,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $titleTask   = trim((string) ($_POST['titleTask'] ?? ''));
     $description = trim((string) ($_POST['description'] ?? ''));
     $dueDate     = trim((string) ($_POST['dueDate'] ?? ''));
+    $progress    = max(0, min(100, (int) ($_POST['progress'] ?? 0)));
     $idCategory  = (int) ($_POST['idCategory'] ?? 1);
     $idPriority  = (int) ($_POST['idPriority'] ?? 1);
     $idStatus    = (int) ($_POST['idStatus'] ?? 1);
@@ -72,7 +75,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             idCategory: $idCategory,
             idPriority: $idPriority,
             idStatus: $idStatus,
-            isArchived: $isArchived
+            isArchived: $isArchived,
+            progress: $progress
         );
 
         $taskRepo->update($updatedTask, $selectedTagIds);
@@ -81,33 +85,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
 }
-?>
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Edit Task #<?= $idTask ?></title>
-    <link rel="stylesheet" href="css/style.css">
-</head>
-<body>
-<header class="navbar">
-    <div class="container nav-inner">
-        <a class="brand" href="index.php">TaskManager</a>
-        <nav class="nav-links">
-            <a href="index.php">New Task</a>
-            <a href="list.php">Task List</a>
-            <a href="dashboard.php">Dashboard</a>
-        </nav>
-    </div>
-</header>
 
+renderHeader('Edit Task #' . $idTask, 'list.php');
+?>
 <main class="container">
     <section class="card">
         <h1>Edit Task #<?= $idTask ?></h1>
         <p class="muted">
-            Created: <?= e($task->getCreatedAt() ?? 'â€”') ?> |
-            Last updated: <?= e($task->getUpdatedAt() ?? 'â€”') ?>
+            Created: <?= e($task->getCreatedAt() ?? '—') ?> |
+            Last updated: <?= e($task->getUpdatedAt() ?? '—') ?>
         </p>
 
         <?php if ($errors !== []): ?>
@@ -172,6 +158,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             </div>
 
             <div class="form-group full-width">
+                <label for="progressRange">Completion Progress: <strong id="progressValue"><?= $progress ?>%</strong></label>
+                <input type="range" id="progressRange" name="progress" min="0" max="100" step="5" value="<?= $progress ?>" style="width:100%;">
+            </div>
+
+            <div class="form-group full-width">
                 <label>Tags (Many-to-Many)</label>
                 <div class="checkbox-group">
                     <?php foreach ($tags as $tag): ?>
@@ -198,5 +189,4 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         </form>
     </section>
 </main>
-</body>
-</html>
+<?php renderFooter(); ?>
