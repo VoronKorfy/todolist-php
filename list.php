@@ -1,217 +1,287 @@
 <?php
 declare(strict_types=1);
-session_start();
 
-require_once __DIR__ . '/config/database.php';
+require_once __DIR__ . '/src/Session.php';
+require_once __DIR__ . '/src/Database/Database.php';
+require_once __DIR__ . '/src/Repository/LookupRepository.php';
 require_once __DIR__ . '/src/Repository/TaskRepository.php';
 
+Session::start();
+
 $pdo = Database::getConnection();
-$repo = new TaskRepository($pdo);
+$lookupRepo = new LookupRepository($pdo);
+$taskRepo = new TaskRepository($pdo);
 
-$categories   = $repo->getAllCategories();
-$priorities   = $repo->getAllPriorities();
-$statuses     = $repo->getAllStatuses();
-$tags         = $repo->getAllTags();
-$statusCounts = $repo->getStatusCounts();
-
-// Обработка POST-действий (смена статуса прямо из таблицы или удаление задачи)
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $action = (string)($_POST['action'] ?? '');
-    $idTask = (int)($_POST['idTask'] ?? 0);
+    $action = (string) ($_POST['action'] ?? '');
+    $idTask = (int) ($_POST['idTask'] ?? 0);
 
-    if ($action === 'update_status' && $idTask > 0) {
-        $idStatus = (int)($_POST['idStatus'] ?? 0);
-        $validStatusIds = array_map(fn(Status $s) => $s->getIdStatus(), $statuses);
-        if (in_array($idStatus, $validStatusIds, true)) {
-            $repo->updateStatus($idTask, $idStatus);
-            $_SESSION['list_flash'] = 'Task status updated.';
+    if ($idTask > 0) {
+        if ($action === 'update_status') {
+            $idStatus = (int) ($_POST['idStatus'] ?? 0);
+            if ($idStatus > 0 && $taskRepo->updateStatus($idTask, $idStatus)) {
+                Session::setFlash('success', 'Task status updated.');
+            }
+        } elseif ($action === 'archive') {
+            if ($taskRepo->archive($idTask)) {
+                Session::setFlash('success', 'Task moved to archive.');
+            }
+        } elseif ($action === 'restore') {
+            if ($taskRepo->restore($idTask)) {
+                Session::setFlash('success', 'Task restored to active list.');
+            }
+        } elseif ($action === 'delete') {
+            if ($taskRepo->delete($idTask)) {
+                Session::setFlash('success', 'Task permanently deleted.');
+            }
         }
-    } elseif ($action === 'delete_task' && $idTask > 0) {
-        $repo->deleteTask($idTask);
-        $_SESSION['list_flash'] = 'Task deleted.';
     }
 
-    // Сохраняем текущие GET-фильтры после редиректа
-    $queryString = $_SERVER['QUERY_STRING'] ?? '';
-    header('Location: list.php' . ($queryString !== '' ? '?' . $queryString : ''));
+    header('Location: list.php');
     exit;
 }
 
-$flash = $_SESSION['list_flash'] ?? null;
-unset($_SESSION['list_flash']);
+if (isset($_GET['reset'])) {
+    Session::clearFilters();
+    header('Location: list.php');
+    exit;
+}
 
-// Читаем фильтры из $_GET и передаём в SQL
-$showCompleted    = isset($_GET['showCompleted']) && $_GET['showCompleted'] === '1';
-$selectedCategory = isset($_GET['category']) && $_GET['category'] !== '' ? (int)$_GET['category'] : null;
-$selectedPriority = isset($_GET['priority']) && $_GET['priority'] !== '' ? (int)$_GET['priority'] : null;
-$selectedStatus   = isset($_GET['status']) && $_GET['status'] !== '' ? (int)$_GET['status'] : null;
-$selectedTag      = isset($_GET['tag']) && $_GET['tag'] !== '' ? (int)$_GET['tag'] : null;
-$searchQuery      = isset($_GET['q']) ? trim((string)$_GET['q']) : '';
+if ($_GET !== []) {
+    Session::saveFilters($_GET);
+    $activeFilters = $_GET;
+} else {
+    $activeFilters = Session::getFilters();
+}
 
-$tasks = $repo->findFilteredTasks([
-        'showCompleted' => $showCompleted,
-        'idCategory'    => $selectedCategory,
-        'idPriority'    => $selectedPriority,
-        'idStatus'      => $selectedStatus,
-        'idTag'         => $selectedTag,
-        'search'        => $searchQuery,
+$view        = ($activeFilters['view'] ?? 'active') === 'archived' ? 'archived' : 'active';
+$statusId    = !empty($activeFilters['status']) ? (int) $activeFilters['status'] : null;
+$priorityId  = !empty($activeFilters['priority']) ? (int) $activeFilters['priority'] : null;
+$categoryId  = !empty($activeFilters['category']) ? (int) $activeFilters['category'] : null;
+$tagId       = !empty($activeFilters['tag']) ? (int) $activeFilters['tag'] : null;
+$search      = trim((string) ($activeFilters['search'] ?? ''));
+$noDeadline  = !empty($activeFilters['no_deadline']);
+$sort        = (string) ($activeFilters['sort'] ?? 'priority_desc');
+
+$tasks = $taskRepo->findAll([
+    'status'        => $statusId,
+    'priority'      => $priorityId,
+    'category'      => $categoryId,
+    'tag'           => $tagId,
+    'search'        => $search !== '' ? $search : null,
+    'no_deadline'   => $noDeadline,
+    'archived_only' => $view === 'archived',
+    'sort'          => $sort,
 ]);
 
-$currentQuery = $_SERVER['QUERY_STRING'] ?? '';
-$actionUrl = 'list.php' . ($currentQuery !== '' ? '?' . $currentQuery : '');
+$categories = $lookupRepo->getAllCategories();
+$priorities = $lookupRepo->getAllPriorities();
+$statuses   = $lookupRepo->getAllStatuses();
+$tags       = $lookupRepo->getAllTags();
+$flash      = Session::getFlash();
+
+$exportQuery = http_build_query([
+    'view'        => $view,
+    'status'      => $statusId,
+    'priority'    => $priorityId,
+    'category'    => $categoryId,
+    'tag'         => $tagId,
+    'search'      => $search,
+    'no_deadline' => $noDeadline ? '1' : '',
+    'sort'        => $sort,
+]);
 ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link rel="stylesheet" href="css/list.css">
-    <title>Task Summary</title>
+    <title>Task List — TaskManager</title>
+    <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-<header>
-    <h1>Task Summary</h1>
+<header class="navbar">
+    <div class="container nav-inner">
+        <a class="brand" href="index.php">TaskManager</a>
+        <nav class="nav-links">
+            <a href="index.php">New Task</a>
+            <a href="list.php" class="active">Task List</a>
+            <a href="dashboard.php">Dashboard</a>
+        </nav>
+    </div>
 </header>
 
-<main>
-    <p>
-        <a href="index.php">Back to Task Form</a> |
-        <a href="dashboard.php">Analytics Dashboard</a>
-    </p>
-
+<main class="container">
     <?php if ($flash !== null): ?>
-        <div role="status" style="padding:.6rem 1rem;margin-bottom:1rem;background:#dcfce7;color:#166534;border-radius:6px;">
-            <?= htmlspecialchars($flash, ENT_QUOTES, 'UTF-8') ?>
+        <div class="alert <?= $flash['type'] === 'error' ? 'alert-error' : 'alert-success' ?>">
+            <?= e($flash['message']) ?>
         </div>
     <?php endif; ?>
 
-    <!-- Счётчики по статусам из SQL GROUP BY -->
-    <div style="display:flex;gap:1rem;flex-wrap:wrap;margin-bottom:1rem;">
-        <?php foreach ($statusCounts as $sc): ?>
-            <span style="padding:.4rem .8rem;background:#f1f5f9;border-radius:6px;">
-                <strong><?= htmlspecialchars($sc['statusName'], ENT_QUOTES, 'UTF-8') ?>:</strong>
-                <?= (int)$sc['totalTasks'] ?>
-            </span>
-        <?php endforeach; ?>
-    </div>
+    <section class="card">
+        <div class="section-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem; margin-bottom:1rem;">
+            <div>
+                <h1><?= $view === 'archived' ? 'Archived Tasks' : 'Active Tasks' ?> (<?= count($tasks) ?>)</h1>
+            </div>
+            <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+                <a href="list.php?view=active" class="btn <?= $view === 'active' ? 'btn-primary' : 'btn-secondary' ?>">Active</a>
+                <a href="list.php?view=archived" class="btn <?= $view === 'archived' ? 'btn-primary' : 'btn-secondary' ?>">Archive</a>
+                <a href="export_csv.php?<?= e($exportQuery) ?>" class="btn btn-secondary">Export CSV</a>
+                <button type="button" onclick="window.print()" class="btn btn-secondary">Print</button>
+            </div>
+        </div>
 
-    <!-- Серверная фильтрация через GET -> SQL WHERE -->
-    <form method="get" action="list.php" style="display:flex;gap:.75rem;flex-wrap:wrap;align-items:center;margin-bottom:1rem;">
-        <input type="text" name="q" placeholder="Search title or notes..."
-               value="<?= htmlspecialchars($searchQuery, ENT_QUOTES, 'UTF-8') ?>">
+        <form method="get" action="list.php" class="filter-bar">
+            <input type="hidden" name="view" value="<?= e($view) ?>">
 
-        <select name="category">
-            <option value="">All Categories</option>
-            <?php foreach ($categories as $cat): ?>
-                <option value="<?= $cat->getIdCategory() ?>" <?= ($selectedCategory === $cat->getIdCategory()) ? 'selected' : '' ?>>
-                    <?= htmlspecialchars($cat->getCategoryName(), ENT_QUOTES, 'UTF-8') ?>
-                </option>
-            <?php endforeach; ?>
-        </select>
+            <input type="text" name="search" placeholder="Search title or notes..." value="<?= e($search) ?>">
 
-        <select name="priority">
-            <option value="">All Priorities</option>
-            <?php foreach ($priorities as $prio): ?>
-                <option value="<?= $prio->getIdPriority() ?>" <?= ($selectedPriority === $prio->getIdPriority()) ? 'selected' : '' ?>>
-                    <?= htmlspecialchars($prio->getPriorityLevel(), ENT_QUOTES, 'UTF-8') ?>
-                </option>
-            <?php endforeach; ?>
-        </select>
+            <select name="category">
+                <option value="">All Categories</option>
+                <?php foreach ($categories as $cat): ?>
+                    <option value="<?= $cat->getIdCategory() ?>" <?= $categoryId === $cat->getIdCategory() ? 'selected' : '' ?>>
+                        <?= e($cat->getCategoryName()) ?>
+                    </option>
+                <?php endforeach; ?>
+            </select>
 
-        <select name="status">
-            <option value="">Active Statuses (Default)</option>
-            <?php foreach ($statuses as $st): ?>
-                <option value="<?= $st->getIdStatus() ?>" <?= ($selectedStatus === $st->getIdStatus()) ? 'selected' : '' ?>>
-                    <?= htmlspecialchars($st->getStatusName(), ENT_QUOTES, 'UTF-8') ?>
-                </option>
-            <?php endforeach; ?>
-        </select>
+            <select name="priority">
+                <option value="">All Priorities</option>
+                <?php foreach ($priorities as $prio): ?>
+                    <option value="<?= $prio->getIdPriority() ?>" <?= $priorityId === $prio->getIdPriority() ? 'selected' : '' ?>>
+                        <?= e($prio->getPriorityLevel()) ?>
+                    </option>
+                <?php endforeach; ?>
+            </select>
 
-        <select name="tag">
-            <option value="">All Tags</option>
-            <?php foreach ($tags as $tg): ?>
-                <option value="<?= $tg->getIdTag() ?>" <?= ($selectedTag === $tg->getIdTag()) ? 'selected' : '' ?>>
-                    #<?= htmlspecialchars($tg->getTagName(), ENT_QUOTES, 'UTF-8') ?>
-                </option>
-            <?php endforeach; ?>
-        </select>
+            <select name="status">
+                <option value="">All Statuses</option>
+                <?php foreach ($statuses as $st): ?>
+                    <option value="<?= $st->getIdStatus() ?>" <?= $statusId === $st->getIdStatus() ? 'selected' : '' ?>>
+                        <?= e($st->getStatusName()) ?>
+                    </option>
+                <?php endforeach; ?>
+            </select>
 
-        <label class="checkboxWrapper">
-            <input type="checkbox" name="showCompleted" value="1" <?= $showCompleted ? 'checked' : '' ?>>
-            <span>Show completed</span>
-        </label>
+            <select name="tag">
+                <option value="">All Tags</option>
+                <?php foreach ($tags as $tag): ?>
+                    <option value="<?= $tag->getIdTag() ?>" <?= $tagId === $tag->getIdTag() ? 'selected' : '' ?>>
+                        #<?= e($tag->getTagName()) ?>
+                    </option>
+                <?php endforeach; ?>
+            </select>
 
-        <button type="submit">Filter</button>
-        <a href="list.php">Reset</a>
-    </form>
+            <select name="sort">
+                <option value="priority_desc" <?= $sort === 'priority_desc' ? 'selected' : '' ?>>Sort: Highest Priority</option>
+                <option value="due_asc" <?= $sort === 'due_asc' ? 'selected' : '' ?>>Sort: Earliest Deadline</option>
+                <option value="due_desc" <?= $sort === 'due_desc' ? 'selected' : '' ?>>Sort: Latest Deadline</option>
+                <option value="created_desc" <?= $sort === 'created_desc' ? 'selected' : '' ?>>Sort: Recently Added</option>
+                <option value="title_asc" <?= $sort === 'title_asc' ? 'selected' : '' ?>>Sort: Title A–Z</option>
+            </select>
 
-    <table id="taskTable">
-        <thead>
-        <tr>
-            <th>ID</th>
-            <th>Title</th>
-            <th>Description</th>
-            <th>Due Date</th>
-            <th>Priority</th>
-            <th>Category</th>
-            <th>Tags</th>
-            <th>Change Status</th>
-            <th>Action</th>
-        </tr>
-        </thead>
-        <tbody id="taskTableBody">
+            <label class="checkbox-pill">
+                <input type="checkbox" name="no_deadline" value="1" <?= $noDeadline ? 'checked' : '' ?>>
+                <span>No deadline only</span>
+            </label>
+
+            <button type="submit" class="btn btn-primary">Filter</button>
+            <a href="list.php?reset=1" class="btn btn-secondary">Reset</a>
+        </form>
+
         <?php if ($tasks === []): ?>
-            <tr>
-                <td colspan="9" style="text-align:center;">No tasks match the current filters.</td>
-            </tr>
+            <p class="muted" style="margin-top:1rem;">No tasks match the selected filters.</p>
         <?php else: ?>
-            <?php foreach ($tasks as $task): ?>
-                <tr>
-                    <td><?= $task->getIdTask() ?></td>
-                    <td><?= htmlspecialchars($task->getTitleTask(), ENT_QUOTES, 'UTF-8') ?></td>
-                    <td><?= htmlspecialchars($task->getDescription() ?? '—', ENT_QUOTES, 'UTF-8') ?></td>
-                    <td><?= htmlspecialchars($task->getDueDate() ?? 'No deadline', ENT_QUOTES, 'UTF-8') ?></td>
-                    <td><?= htmlspecialchars($task->getPriorityLevel(), ENT_QUOTES, 'UTF-8') ?></td>
-                    <td><?= htmlspecialchars($task->getCategoryName(), ENT_QUOTES, 'UTF-8') ?></td>
-                    <td>
-                        <?php if ($task->getTags() === []): ?>
-                            —
-                        <?php else: ?>
-                            <?php foreach ($task->getTags() as $t): ?>
-                                <span>#<?= htmlspecialchars($t->getTagName(), ENT_QUOTES, 'UTF-8') ?></span>
-                            <?php endforeach; ?>
-                        <?php endif; ?>
-                    </td>
-                    <td>
-                        <form method="post" action="<?= htmlspecialchars($actionUrl, ENT_QUOTES, 'UTF-8') ?>" style="display:flex;gap:.35rem;">
-                            <input type="hidden" name="action" value="update_status">
-                            <input type="hidden" name="idTask" value="<?= $task->getIdTask() ?>">
-                            <select name="idStatus" aria-label="Status">
-                                <?php foreach ($statuses as $st): ?>
-                                    <option value="<?= $st->getIdStatus() ?>" <?= ($task->getIdStatus() === $st->getIdStatus()) ? 'selected' : '' ?>>
-                                        <?= htmlspecialchars($st->getStatusName(), ENT_QUOTES, 'UTF-8') ?>
-                                    </option>
-                                <?php endforeach; ?>
-                            </select>
-                            <button type="submit">Update</button>
-                        </form>
-                    </td>
-                    <td>
-                        <form method="post" action="<?= htmlspecialchars($actionUrl, ENT_QUOTES, 'UTF-8') ?>" onsubmit="return confirm('Delete this task?');">
-                            <input type="hidden" name="action" value="delete_task">
-                            <input type="hidden" name="idTask" value="<?= $task->getIdTask() ?>">
-                            <button type="submit">Delete</button>
-                        </form>
-                    </td>
-                </tr>
-            <?php endforeach; ?>
-        <?php endif; ?>
-        </tbody>
-    </table>
-</main>
+            <div class="table-responsive" style="margin-top:1rem;">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Task</th>
+                            <th>Category</th>
+                            <th>Priority</th>
+                            <th>Status (Quick Update)</th>
+                            <th>Due Date</th>
+                            <th>Tags</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($tasks as $task): ?>
+                            <tr class="<?= $task->isOverdue() ? 'row-overdue' : '' ?>">
+                                <td>
+                                    <strong><?= e($task->getTitleTask()) ?></strong>
+                                    <?php if ($task->getDescription() !== null): ?>
+                                        <div class="muted small"><?= e($task->getDescription()) ?></div>
+                                    <?php endif; ?>
+                                </td>
+                                <td><?= e($task->getCategoryName()) ?></td>
+                                <td>
+                                    <span class="badge priority-<?= strtolower(e($task->getPriorityLevel())) ?>">
+                                        <?= e($task->getPriorityLevel()) ?>
+                                    </span>
+                                </td>
+                                <td>
+                                    <form method="post" action="list.php" class="inline-form">
+                                        <input type="hidden" name="action" value="update_status">
+                                        <input type="hidden" name="idTask" value="<?= $task->getIdTask() ?>">
+                                        <select name="idStatus" onchange="this.form.submit()" aria-label="Status">
+                                            <?php foreach ($statuses as $st): ?>
+                                                <option value="<?= $st->getIdStatus() ?>" <?= $st->getIdStatus() === $task->getIdStatus() ? 'selected' : '' ?>>
+                                                    <?= e($st->getStatusName()) ?>
+                                                </option>
+                                            <?php endforeach; ?>
+                                        </select>
+                                    </form>
+                                </td>
+                                <td>
+                                    <?php if ($task->getDueDate() !== null): ?>
+                                        <?= e($task->getDueDate()) ?>
+                                        <?php if ($task->isOverdue()): ?>
+                                            <span class="badge badge-danger">Overdue</span>
+                                        <?php endif; ?>
+                                    <?php else: ?>
+                                        <span class="muted">No deadline</span>
+                                    <?php endif; ?>
+                                </td>
+                                <td>
+                                    <?php if ($task->getTags() === []): ?>
+                                        <span class="muted">—</span>
+                                    <?php else: ?>
+                                        <?php foreach ($task->getTags() as $tag): ?>
+                                            <span class="tag-chip">#<?= e($tag->getTagName()) ?></span>
+                                        <?php endforeach; ?>
+                                    <?php endif; ?>
+                                </td>
+                                <td class="actions-cell" style="white-space:nowrap;">
+                                    <a href="edit.php?id=<?= $task->getIdTask() ?>" class="btn btn-sm btn-secondary">Edit</a>
 
-<footer>
-    <p>© Nilufar Ilyasli 2026</p>
-</footer>
+                                    <?php if (!$task->isArchived()): ?>
+                                        <form method="post" action="list.php" style="display:inline;">
+                                            <input type="hidden" name="action" value="archive">
+                                            <input type="hidden" name="idTask" value="<?= $task->getIdTask() ?>">
+                                            <button type="submit" class="btn btn-sm btn-secondary">Archive</button>
+                                        </form>
+                                    <?php else: ?>
+                                        <form method="post" action="list.php" style="display:inline;">
+                                            <input type="hidden" name="action" value="restore">
+                                            <input type="hidden" name="idTask" value="<?= $task->getIdTask() ?>">
+                                            <button type="submit" class="btn btn-sm btn-primary">Restore</button>
+                                        </form>
+                                    <?php endif; ?>
+
+                                    <form method="post" action="list.php" style="display:inline;" onsubmit="return confirm('Delete this task permanently?');">
+                                        <input type="hidden" name="action" value="delete">
+                                        <input type="hidden" name="idTask" value="<?= $task->getIdTask() ?>">
+                                        <button type="submit" class="btn btn-sm btn-danger">Delete</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        <?php endif; ?>
+    </section>
+</main>
 </body>
 </html>
