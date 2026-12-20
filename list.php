@@ -70,8 +70,9 @@ if ($_GET !== []) {
     $activeFilters = Session::getFilters();
 }
 
-$view        = in_array(($activeFilters['view'] ?? 'active'), ['active', 'archived', 'trash'], true)
-    ? (string) $activeFilters['view']
+$requestedView = (string) ($activeFilters['view'] ?? 'active');
+$view = in_array($requestedView, ['active', 'archived', 'trash'], true)
+    ? $requestedView
     : 'active';
 $statusId    = !empty($activeFilters['status']) ? (int) $activeFilters['status'] : null;
 $priorityId  = !empty($activeFilters['priority']) ? (int) $activeFilters['priority'] : null;
