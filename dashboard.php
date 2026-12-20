@@ -14,11 +14,44 @@ $lookupRepo = new LookupRepository($pdo);
 
 $dateFrom = trim((string) ($_GET['date_from'] ?? ''));
 $dateTo = trim((string) ($_GET['date_to'] ?? ''));
-$statusId = (int) ($_GET['status'] ?? 0);
-$priorityId = (int) ($_GET['priority'] ?? 0);
-$categoryId = (int) ($_GET['category'] ?? 0);
-$tagId = (int) ($_GET['tag'] ?? 0);
-$filters = ['status' => $statusId, 'priority' => $priorityId, 'category' => $categoryId, 'tag' => $tagId];
+$filterErrors = [];
+foreach (['date_from', 'date_to'] as $dateKey) {
+    $dateValue = $dateKey === 'date_from' ? $dateFrom : $dateTo;
+    if ($dateValue === '') continue;
+    $parsed = DateTimeImmutable::createFromFormat('!Y-m-d', $dateValue);
+    if ($parsed === false || $parsed->format('Y-m-d') !== $dateValue) {
+        $filterErrors[] = 'Enter valid dates using the calendar controls.';
+        if ($dateKey === 'date_from') $dateFrom = '';
+        else $dateTo = '';
+    }
+}
+if ($dateFrom !== '' && $dateTo !== '' && $dateFrom > $dateTo) {
+    $filterErrors[] = 'The start date must not be later than the end date.';
+    $dateFrom = '';
+    $dateTo = '';
+}
+$readFilterId = static function (string $key) use (&$filterErrors): int {
+    $raw = $_GET[$key] ?? '';
+    if ($raw === '') return 0;
+    $value = filter_var($raw, FILTER_VALIDATE_INT);
+    if ($value === false || $value < 1) {
+        $filterErrors[] = 'One or more lookup filters are invalid.';
+        return 0;
+    }
+    return (int) $value;
+};
+$statusId = $readFilterId('status');
+$priorityId = $readFilterId('priority');
+$categoryId = $readFilterId('category');
+$tagId = $readFilterId('tag');
+$filters = [
+    'status' => $statusId,
+    'priority' => $priorityId,
+    'category' => $categoryId,
+    'tag' => $tagId,
+    'date_from' => $dateFrom,
+    'date_to' => $dateTo,
+];
 
 $stats = $taskRepo->getDashboardStats($dateFrom ?: null, $dateTo ?: null, $filters);
 $dueAlerts = $taskRepo->getDueNotifications(3);
@@ -69,6 +102,9 @@ renderHeader('Analytics Dashboard', 'dashboard.php', $dueAlerts);
         <div class="section-header">
             <h1>Analytics &amp; Productivity Dashboard</h1>
         </div>
+        <?php if ($filterErrors !== []): ?>
+            <div class="alert alert-error" role="alert"><?= e(implode(' ', $filterErrors)) ?></div>
+        <?php endif; ?>
 
         <form method="get" action="dashboard.php" class="filter-bar dashboard-filter">
             <input type="date" name="date_from" value="<?= e($dateFrom) ?>" aria-label="Date from">
