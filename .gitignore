@@ -1,5 +1,7 @@
 /config/database.php
 /.idea/
 *.log
+config/database.php
+TaskManager_PHP_MySQL_Ilyasli_Nilufar.zip
 .DS_Store
 Thumbs.db
