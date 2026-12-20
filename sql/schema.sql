@@ -2,8 +2,6 @@ CREATE DATABASE IF NOT EXISTS todolist_php
   CHARACTER SET utf8mb4
   COLLATE utf8mb4_unicode_ci;
 
-USE todolist_php;
-
 DROP TABLE IF EXISTS tasks_tags;
 DROP TABLE IF EXISTS tasks;
 DROP TABLE IF EXISTS tags;
@@ -48,6 +46,7 @@ CREATE TABLE tasks (
   isArchived TINYINT(1) NOT NULL DEFAULT 0,
   createdAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updatedAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  completedAt TIMESTAMP NULL DEFAULT NULL,
   idCategory TINYINT UNSIGNED NOT NULL DEFAULT 1,
   idPriority TINYINT UNSIGNED NOT NULL DEFAULT 1,
   idStatus TINYINT UNSIGNED NOT NULL DEFAULT 1,
@@ -55,14 +54,19 @@ CREATE TABLE tasks (
   CONSTRAINT chk_task_progress CHECK (progress BETWEEN 0 AND 100),
   CONSTRAINT fk_tasks_category FOREIGN KEY (idCategory) REFERENCES categories (idCategory),
   CONSTRAINT fk_tasks_priority FOREIGN KEY (idPriority) REFERENCES priorities (idPriority),
-  CONSTRAINT fk_tasks_status   FOREIGN KEY (idStatus)   REFERENCES statuses (idStatus)
+  CONSTRAINT fk_tasks_status   FOREIGN KEY (idStatus)   REFERENCES statuses (idStatus),
+  INDEX idx_tasks_status_due (idStatus, dueDate),
+  INDEX idx_tasks_priority_due (idPriority, dueDate),
+  INDEX idx_tasks_category_due (idCategory, dueDate),
+  INDEX idx_tasks_completed (completedAt),
+  INDEX idx_tasks_archived_due (isArchived, dueDate)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE tasks_tags (
   idTask INT UNSIGNED NOT NULL,
   idTag INT UNSIGNED NOT NULL,
   assignedAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  UNIQUE KEY uq_task_tag (idTask, idTag),
+  PRIMARY KEY (idTask, idTag),
   CONSTRAINT fk_tasks_tags_task FOREIGN KEY (idTask) REFERENCES tasks (idTask) ON DELETE CASCADE,
   CONSTRAINT fk_tasks_tags_tag  FOREIGN KEY (idTag)  REFERENCES tags (idTag)  ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
