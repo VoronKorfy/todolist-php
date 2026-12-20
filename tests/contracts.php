@@ -77,9 +77,13 @@ $tests[] = ['restoring archived or trashed tasks redirects to active tasks', sta
 }];
 $tests[] = ['dashboard charts have accessible labels and safe inline JSON encoding', static function () use ($read): void {
     $source = $read('dashboard.php');
+    $css = $read('css/style.css');
     preg_match_all('~<canvas\b[^>]*role="img"[^>]*aria-label=~i', $source, $canvases);
     if (count($canvases[0]) !== 5
-        || preg_match('~JSON_HEX_TAG\s*\|\s*JSON_HEX_AMP\s*\|\s*JSON_HEX_APOS\s*\|\s*JSON_HEX_QUOT~', $source) !== 1) {
+        || substr_count($source, 'class="chart-plot"') !== 5
+        || preg_match('~JSON_HEX_TAG\s*\|\s*JSON_HEX_AMP\s*\|\s*JSON_HEX_APOS\s*\|\s*JSON_HEX_QUOT~', $source) !== 1
+        || preg_match('~\.chart-plot\s*\{[^}]*position:\s*relative;[^}]*min-height:\s*0;[^}]*flex:\s*1\s+1\s+auto;~', $css) !== 1
+        || preg_match('~@media\s*\(max-width:\s*900px\)\s*\{[^}]*\.navbar\s*\{\s*position:\s*static;~s', $css) !== 1) {
         throw new RuntimeException('Dashboard chart accessibility or JSON encoding contract failed');
     }
 }];

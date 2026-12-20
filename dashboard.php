@@ -133,11 +133,11 @@ renderHeader('Analytics Dashboard', 'dashboard.php', $dueAlerts);
         </div>
 
         <div class="charts-grid">
-            <div class="card chart-card"><h3>Tasks by Status</h3><canvas id="statusChart" role="img" aria-label="Tasks by status chart"></canvas></div>
-            <div class="card chart-card"><h3>Tasks by Priority</h3><canvas id="priorityChart" role="img" aria-label="Tasks by priority chart"></canvas></div>
-            <div class="card chart-card"><h3>Tasks by Category</h3><canvas id="categoryChart" role="img" aria-label="Tasks by category chart"></canvas></div>
-            <div class="card chart-card"><h3>Tag Distribution</h3><canvas id="tagChart" role="img" aria-label="Tasks by tag chart"></canvas></div>
-            <div class="card chart-card chart-wide"><h3>Monthly Productivity</h3><canvas id="monthlyChart" role="img" aria-label="Monthly tasks and completed tasks chart"></canvas></div>
+            <div class="card chart-card"><h3>Tasks by Status</h3><div class="chart-plot"><canvas id="statusChart" role="img" aria-label="Tasks by status chart"></canvas></div></div>
+            <div class="card chart-card"><h3>Tasks by Priority</h3><div class="chart-plot"><canvas id="priorityChart" role="img" aria-label="Tasks by priority chart"></canvas></div></div>
+            <div class="card chart-card"><h3>Tasks by Category</h3><div class="chart-plot"><canvas id="categoryChart" role="img" aria-label="Tasks by category chart"></canvas></div></div>
+            <div class="card chart-card"><h3>Tag Distribution</h3><div class="chart-plot"><canvas id="tagChart" role="img" aria-label="Tasks by tag chart"></canvas></div></div>
+            <div class="card chart-card chart-wide"><h3>Monthly Productivity</h3><div class="chart-plot"><canvas id="monthlyChart" role="img" aria-label="Monthly tasks and completed tasks chart"></canvas></div></div>
         </div>
 
         <div class="dashboard-tables">
