@@ -22,6 +22,7 @@ function renderHeader(string $pageTitle, string $activeNav, array $dueNotificati
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= e($pageTitle) ?> — TaskManager</title>
     <link rel="stylesheet" href="css/style.css?v=<?= e((string) $stylesheetVersion) ?>">
+    <link rel="icon" type="image/svg+xml" href="css/favicon.svg">
 </head>
 <body>
 <header class="navbar">

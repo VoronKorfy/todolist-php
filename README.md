@@ -25,8 +25,9 @@ Task CRUD, archive/restore/Trash recovery, subtasks, cycle-checked dependencies,
 2. Upload the project into the site directory.
 3. Configure `DB_HOST`, `DB_NAME`, `DB_USER`, and `DB_PASS` in the hosting environment. The build archive intentionally omits the local `config/database.php`.
 4. Set the PHP timezone to `Asia/Baku`; the application calls `date_default_timezone_set('Asia/Baku')` and PDO sets `+04:00`.
-5. Ensure public PHP files and `css/` are readable, and upload `.htaccess`. It denies direct web access to source, SQL, config, and tests.
-6. Optionally set `APP_ACCESS_USER` and a random `APP_ACCESS_PASSWORD` of at least 16 characters to enable HTTPS-only Basic authentication. Keep the password in the hosting environment, never in the archive.
+5. Ensure public PHP files and `css/` are readable, and upload `.htaccess` and `.user.ini`. The Apache rules deny direct web access to source, SQL, config, and tests; `.user.ini` disables browser-visible PHP errors and enables server-side error logging.
+6. If the hosting panel overrides per-directory PHP settings, set `display_errors=Off` and `log_errors=On` there as well.
+7. Optionally set `APP_ACCESS_USER` and a random `APP_ACCESS_PASSWORD` of at least 16 characters to enable HTTPS-only Basic authentication. Keep the password in the hosting environment, never in the archive.
 
 ## ERD
 

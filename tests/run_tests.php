@@ -64,6 +64,20 @@ assertTrue(safeCsvCell('=1+1') === "'=1+1", 'CSV formula cell neutralized');
 assertTrue(safeCsvCell('  @SUM(A1:A2)') === "'  @SUM(A1:A2)", 'CSV formula with leading spaces neutralized');
 assertTrue(safeCsvCell('+1+1') === "'+1+1" && safeCsvCell('-1+1') === "'-1+1", 'CSV plus/minus formulas neutralized');
 assertTrue(safeCsvCell('plain text') === 'plain text', 'Safe CSV text remains unchanged');
+$csvOutput = fopen('php://temp', 'w+');
+writeCsvRow($csvOutput, ['Title', 'Description']);
+writeCsvRow($csvOutput, ['=1+1', 'notes; with delimiter']);
+rewind($csvOutput);
+$csvHeader = fgetcsv($csvOutput, 0, ';', '"', '\\');
+$csvData = fgetcsv($csvOutput, 0, ';', '"', '\\');
+$csvHasOnlyExpectedRows = fgetcsv($csvOutput, 0, ';', '"', '\\') === false;
+fclose($csvOutput);
+assertTrue(
+    $csvHeader === ['Title', 'Description']
+        && $csvData === ["'=1+1", 'notes; with delimiter']
+        && $csvHasOnlyExpectedRows,
+    'CSV rows use semicolon delimiters and formula-safe cells'
+);
 assertTrue(escapeIcsText("Task, title;\\\nNext") === 'Task\\, title\\;\\\\\\nNext', 'ICS text escaping');
 assertTrue(escapeIcsText("CR\rOnly") === 'CR\\nOnly', 'ICS carriage returns are escaped');
 assertTrue(str_contains(foldIcsLine(str_repeat('x', 90)), "\r\n "), 'ICS lines folded to calendar format');

@@ -96,6 +96,33 @@ $tests[] = ['Kanban filtering is an accessible GET form handled by PHP', static 
         throw new RuntimeException('Kanban must use the server-side task filter');
     }
 }];
+$tests[] = ['CSV export writes one escaped header followed by escaped task rows', static function () use ($read): void {
+    $source = $read('export_csv.php');
+    $headerWrite = strpos($source, "writeCsvRow(\$output, [");
+    $taskLoop = strpos($source, 'foreach ($tasks as $task)');
+    if ($headerWrite === false
+        || $taskLoop === false
+        || $headerWrite > $taskLoop
+        || substr_count($source, 'writeCsvRow($output,') !== 2) {
+        throw new RuntimeException('CSV export must write its header once before task rows');
+    }
+}];
+$tests[] = ['production settings hide PHP errors and log them server-side', static function () use ($read): void {
+    $settings = $read('.user.ini');
+    if (preg_match('~^\s*display_errors\s*=\s*Off\s*$~im', $settings) !== 1
+        || preg_match('~^\s*display_startup_errors\s*=\s*Off\s*$~im', $settings) !== 1
+        || preg_match('~^\s*log_errors\s*=\s*On\s*$~im', $settings) !== 1
+        || preg_match('~RewriteRule \(\^\|/\)\\\.~', $read('.htaccess')) !== 1
+        || strpos($read('.htaccess'), '\.user\.ini') === false) {
+        throw new RuntimeException('Production PHP error handling or private ini protection is missing');
+    }
+}];
+$tests[] = ['shared layout provides a local favicon', static function () use ($read): void {
+    if (strpos($read('src/Layout.php'), 'href="css/favicon.svg"') === false
+        || strpos($read('css/favicon.svg'), '<svg') === false) {
+        throw new RuntimeException('The local favicon is not linked or present');
+    }
+}];
 $tests[] = ['charts are the only third-party JavaScript library used by the app', static function () use ($read): void {
     $layout = $read('src/Layout.php');
     $dashboard = $read('dashboard.php');

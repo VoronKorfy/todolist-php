@@ -31,10 +31,15 @@ $filename = 'tasks_export_' . date('Y-m-d_His') . '.csv';
 header('Content-Type: text/csv; charset=UTF-8');
 header('Content-Disposition: attachment; filename="' . $filename . '"');
 
-$output = fopen('php://output', 'w');
-fwrite($output, "\xEF\xBB\xBF");
+$output = fopen('php://output', 'wb');
+if ($output === false) {
+    throw new RuntimeException('Unable to open CSV output stream.');
+}
+if (fwrite($output, "\xEF\xBB\xBF") === false) {
+    throw new RuntimeException('Unable to write CSV output stream.');
+}
 
-$row = array_map(static fn(mixed $value): string => safeCsvCell((string) $value), [
+writeCsvRow($output, [
     'ID',
     'Title',
     'Description',
@@ -47,11 +52,11 @@ $row = array_map(static fn(mixed $value): string => safeCsvCell((string) $value)
     'Archived',
     'Created At',
     'Updated At',
-], ';');
+]);
 
 foreach ($tasks as $task) {
     $tagNames = array_map(static fn(Tag $t): string => $t->getTagName(), $task->getTags());
-    fputcsv($output, [
+    writeCsvRow($output, [
         $task->getIdTask(),
         $task->getTitleTask(),
         $task->getDescription() ?? '',
@@ -65,7 +70,6 @@ foreach ($tasks as $task) {
         $task->getCreatedAt() ?? '',
         $task->getUpdatedAt() ?? '',
     ]);
-    fputcsv($output, $row, ';', '"', '\\');
 }
 
 fclose($output);
