@@ -45,7 +45,7 @@ foreach ($tasks as $task) {
 
 renderHeader('Kanban Board', 'kanban.php', $dueAlerts);
 ?>
-<main class="container">
+<main class="container kanban-page">
     <?php if ($flash !== null): ?>
         <div class="alert <?= $flash['type'] === 'error' ? 'alert-error' : 'alert-success' ?>">
             <?= e($flash['message']) ?>
@@ -53,16 +53,16 @@ renderHeader('Kanban Board', 'kanban.php', $dueAlerts);
     <?php endif; ?>
 
     <section class="card">
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem; margin-bottom:1rem;">
+        <div class="section-header">
             <h1>Kanban Workflow Board</h1>
             <input type="text" id="kanbanQuickFilter" placeholder="Quick filter cards..." style="max-width:260px;">
         </div>
 
-        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:1rem; align-items:start;">
+        <div class="kanban-board">
             <?php foreach ($statuses as $st): ?>
                 <?php $colTasks = $grouped[$st->getIdStatus()] ?? []; ?>
-                <div class="card" style="margin:0; background:#f8fafc;">
-                    <h3 style="margin-top:0; display:flex; justify-content:space-between;">
+                <div class="kanban-column">
+                    <h3 class="kanban-column-heading">
                         <span><?= e($st->getStatusName()) ?></span>
                         <span class="badge"><?= count($colTasks) ?></span>
                     </h3>
@@ -70,28 +70,28 @@ renderHeader('Kanban Board', 'kanban.php', $dueAlerts);
                     <?php if ($colTasks === []): ?>
                         <p class="muted small">No tasks in this stage.</p>
                     <?php else: ?>
-                        <div style="display:flex; flex-direction:column; gap:0.75rem;">
+                        <div class="kanban-task-list">
                             <?php foreach ($colTasks as $task): ?>
-                                <div class="card js-kanban-card" style="margin:0; padding:0.85rem;">
-                                    <div style="display:flex; justify-content:space-between; gap:0.5rem;">
+                                <div class="card kanban-card js-kanban-card">
+                                    <div class="kanban-task-title">
                                         <strong><?= e($task->getTitleTask()) ?></strong>
                                         <span class="badge priority-<?= strtolower(e($task->getPriorityLevel())) ?>">
                                             <?= e($task->getPriorityLevel()) ?>
                                         </span>
                                     </div>
-                                    <div class="muted small" style="margin-top:0.25rem;">
+                                    <div class="muted small kanban-task-meta">
                                         <?= e($task->getCategoryName()) ?>
                                         <?php if ($task->getDueDate() !== null): ?>
                                             • <?= e($task->getDueDate()) ?>
                                         <?php endif; ?>
                                     </div>
 
-                                    <div style="background:#e5e7eb; border-radius:999px; height:6px; overflow:hidden; margin:0.5rem 0;">
-                                        <div style="background:#2563eb; height:100%; width:<?= $task->getProgress() ?>%;"></div>
+                                    <div class="kanban-progress">
+                                        <div class="kanban-progress-value" style="width:<?= $task->getProgress() ?>%;"></div>
                                     </div>
                                     <div class="muted small" style="margin-bottom:0.5rem;">Progress: <?= $task->getProgress() ?>%</div>
 
-                                    <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem;">
+                                    <div class="kanban-task-controls">
                                         <form method="post" action="kanban.php" style="flex:1;">
                                             <input type="hidden" name="_csrf" value="<?= e(Session::csrfToken()) ?>">
                                             <input type="hidden" name="idTask" value="<?= $task->getIdTask() ?>">

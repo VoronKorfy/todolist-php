@@ -6,6 +6,7 @@ require_once __DIR__ . '/Session.php';
 function renderHeader(string $pageTitle, string $activeNav, array $dueNotifications = []): void
 {
     date_default_timezone_set('Asia/Baku');
+    $stylesheetVersion = filemtime(__DIR__ . '/../css/style.css') ?: 1;
     $navItems = [
         'index.php'     => 'New Task',
         'list.php'      => 'Task List',
@@ -20,7 +21,7 @@ function renderHeader(string $pageTitle, string $activeNav, array $dueNotificati
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= e($pageTitle) ?> — TaskManager</title>
-    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/style.css?v=<?= e((string) $stylesheetVersion) ?>">
     <script src="https://code.jquery.com/jquery-3.7.1.min.js" integrity="sha256-/JqT3SQfawRcv/BIHPThkBvs0OEvtFFmqPF/lYI/Cxo=" crossorigin="anonymous"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/moment.js/2.30.1/moment.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 </head>

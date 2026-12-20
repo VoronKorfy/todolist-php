@@ -147,8 +147,8 @@ renderHeader('Analytics Dashboard', 'dashboard.php', $dueAlerts);
     </section>
 </main>
 <script>
-Chart.defaults.color = '#d7dce7';
-Chart.defaults.borderColor = '#354052';
+Chart.defaults.color = '#c9c2c3';
+Chart.defaults.borderColor = 'rgba(201,194,195,.25)';
 const chartOptions = { responsive: true, maintainAspectRatio: false };
 const statusFilterIds = <?= json_encode($statusFilterIds, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
 new Chart(document.getElementById('statusChart'), {type:'doughnut',data:{labels:<?= json_encode($statusLabels, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>,datasets:[{data:<?= json_encode($statusCounts) ?>,backgroundColor:['#f59e0b','#3b82f6','#22c55e','#94a3b8']}]},options:{...chartOptions,onClick:(event,items)=>{if(items.length){const label=<?= json_encode($statusLabels, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>[items[0].index]; const status=statusFilterIds[label]; if(status) window.location.href='list.php?status='+status;}}}});
