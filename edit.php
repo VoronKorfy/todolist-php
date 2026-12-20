@@ -28,11 +28,20 @@ if ($task === null) {
     header('Location: list.php');
     exit;
 }
+if ($task->isDeleted()) {
+    Session::setFlash('error', 'Restore this task from Trash before editing it.');
+    header('Location: list.php?view=trash');
+    exit;
+}
 
 $categories = $lookupRepo->getAllCategories();
 $priorities = $lookupRepo->getAllPriorities();
 $statuses   = $lookupRepo->getAllStatuses();
 $tags       = $lookupRepo->getAllTags();
+$subtasks = $taskRepo->getSubtasks($idTask);
+$dependencies = $taskRepo->getTaskDependencies($idTask);
+$availableTasks = $taskRepo->findAll();
+$recurrence = $taskRepo->getRecurrence($idTask);
 
 $errors = [];
 $titleTask   = $task->getTitleTask();
@@ -51,16 +60,61 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         header('Location: list.php');
         exit;
     }
+    $specialAction = (string) ($_POST['action'] ?? '');
+    if ($specialAction === 'add_subtask') {
+        $subtaskId = $taskRepo->createSubtask($idTask, (string) ($_POST['subtaskTitle'] ?? ''));
+        Session::setFlash($subtaskId > 0 ? 'success' : 'error', $subtaskId > 0 ? 'Subtask created.' : 'Subtask title is invalid.');
+        header('Location: edit.php?id=' . $idTask);
+        exit;
+    }
+    if ($specialAction === 'add_dependency') {
+        $added = $taskRepo->addTaskDependency($idTask, (int) ($_POST['dependsOnTask'] ?? 0));
+        Session::setFlash($added ? 'success' : 'error', $added ? 'Dependency added.' : 'Dependency is invalid, duplicated, or would create a cycle.');
+        header('Location: edit.php?id=' . $idTask);
+        exit;
+    }
+    if ($specialAction === 'remove_dependency') {
+        $removed = $taskRepo->removeTaskDependency($idTask, (int) ($_POST['dependsOnTask'] ?? 0));
+        Session::setFlash($removed ? 'success' : 'error', $removed ? 'Dependency removed.' : 'Dependency not found.');
+        header('Location: edit.php?id=' . $idTask);
+        exit;
+    }
+    if ($specialAction === 'save_recurrence') {
+        $frequency = trim((string) ($_POST['frequency'] ?? ''));
+        $endsOnValue = trim((string) ($_POST['endsOn'] ?? ''));
+        $saved = $taskRepo->configureRecurrence(
+            $idTask,
+            $frequency !== '' ? $frequency : null,
+            (int) ($_POST['intervalCount'] ?? 1),
+            $endsOnValue !== '' ? $endsOnValue : null
+        );
+        Session::setFlash($saved ? 'success' : 'error', $saved ? 'Recurrence saved.' : 'Set a valid due date, frequency, interval, and end date.');
+        header('Location: edit.php?id=' . $idTask);
+        exit;
+    }
     $titleTask   = trim((string) ($_POST['titleTask'] ?? ''));
     $description = trim((string) ($_POST['description'] ?? ''));
     $dueDate     = trim((string) ($_POST['dueDate'] ?? ''));
     $progressRaw = filter_var($_POST['progress'] ?? 0, FILTER_VALIDATE_INT);
     $progress    = $progressRaw === false ? -1 : $progressRaw;
-    $idCategory  = (int) ($_POST['idCategory'] ?? 1);
-    $idPriority  = (int) ($_POST['idPriority'] ?? 1);
-    $idStatus    = (int) ($_POST['idStatus'] ?? 1);
+    $idCategoryRaw = filter_var($_POST['idCategory'] ?? null, FILTER_VALIDATE_INT);
+    $idPriorityRaw = filter_var($_POST['idPriority'] ?? null, FILTER_VALIDATE_INT);
+    $idStatusRaw = filter_var($_POST['idStatus'] ?? null, FILTER_VALIDATE_INT);
+    $idCategory = $idCategoryRaw === false ? -1 : (int) $idCategoryRaw;
+    $idPriority = $idPriorityRaw === false ? -1 : (int) $idPriorityRaw;
+    $idStatus = $idStatusRaw === false ? -1 : (int) $idStatusRaw;
     $isArchived  = isset($_POST['isArchived']) && $_POST['isArchived'] === '1';
-    $selectedTagIds = array_map('intval', (array) ($_POST['tags'] ?? []));
+    $rawTagIds = $_POST['tags'] ?? [];
+    $selectedTagIds = [];
+    $invalidTagInput = !is_array($rawTagIds);
+    foreach (is_array($rawTagIds) ? $rawTagIds : [] as $rawTagId) {
+        $tagId = filter_var($rawTagId, FILTER_VALIDATE_INT);
+        if ($tagId === false || $tagId < 1) {
+            $invalidTagInput = true;
+            continue;
+        }
+        $selectedTagIds[] = (int) $tagId;
+    }
 
     if ($titleTask === '') {
         $errors[] = 'Task title is required.';
@@ -73,7 +127,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($dueDate !== '' && !checkdate((int) substr($dueDate, 5, 2), (int) substr($dueDate, 8, 2), (int) substr($dueDate, 0, 4))) {
         $errors[] = 'Invalid due date.';
     }
-    if (strlen($description) > 500) {
+    if (mb_strlen($description) > 500) {
         $errors[] = 'Description cannot exceed 500 characters.';
     }
     if ($progress < 0 || $progress > 100) {
@@ -87,6 +141,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     if (!array_filter($statuses, static fn(Status $s): bool => $s->getIdStatus() === $idStatus)) {
         $errors[] = 'Invalid status.';
+    }
+    if ($invalidTagInput) {
+        $errors[] = 'Invalid tag selection.';
     }
     $validTagIds = array_map(static fn(Tag $tag): int => $tag->getIdTag(), $tags);
     foreach ($selectedTagIds as $tagId) {
@@ -106,11 +163,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             idPriority: $idPriority,
             idStatus: $idStatus,
             isArchived: $isArchived,
-            progress: $progress
+            progress: $progress,
+            parentTaskId: $task->getParentTaskId()
         );
 
-        $taskRepo->update($updatedTask, $selectedTagIds);
-        Session::setFlash('success', 'Task "' . $titleTask . '" updated successfully.');
+        $saved = $taskRepo->update($updatedTask, $selectedTagIds);
+        Session::setFlash(
+            $saved ? 'success' : 'error',
+            $saved ? 'Task "' . $titleTask . '" updated successfully.' : 'Complete this task dependencies before marking it Completed.'
+        );
         header('Location: list.php');
         exit;
     }
@@ -218,6 +279,86 @@ renderHeader('Edit Task #' . $idTask, 'list.php');
                 <a href="list.php" class="btn btn-secondary">Cancel</a>
             </div>
         </form>
+
+        <section class="task-relations" aria-labelledby="subtasks-heading">
+            <h2 id="subtasks-heading">Subtasks</h2>
+            <?php if ($subtasks !== []): ?>
+                <ul>
+                    <?php foreach ($subtasks as $subtask): ?>
+                        <li><a href="edit.php?id=<?= $subtask->getIdTask() ?>"><?= e($subtask->getTitleTask()) ?></a> — <?= e($subtask->getStatusName()) ?></li>
+                    <?php endforeach; ?>
+                </ul>
+            <?php else: ?>
+                <p class="muted">No subtasks yet.</p>
+            <?php endif; ?>
+            <form method="post" action="edit.php?id=<?= $idTask ?>" class="inline-action-form">
+                <input type="hidden" name="_csrf" value="<?= e(Session::csrfToken()) ?>">
+                <input type="hidden" name="action" value="add_subtask">
+                <label for="subtaskTitle">New subtask</label>
+                <input id="subtaskTitle" name="subtaskTitle" maxlength="100" required>
+                <button class="btn btn-secondary" type="submit">Add Subtask</button>
+            </form>
+        </section>
+
+        <section class="task-relations" aria-labelledby="dependencies-heading">
+            <h2 id="dependencies-heading">Dependencies</h2>
+            <?php if ($dependencies !== []): ?>
+                <ul>
+                    <?php foreach ($dependencies as $dependency): ?>
+                        <li>
+                            <a href="edit.php?id=<?= (int) $dependency['idTask'] ?>"><?= e($dependency['titleTask']) ?></a>
+                            — <?= e($dependency['statusName']) ?>
+                            <form method="post" action="edit.php?id=<?= $idTask ?>" class="inline-action-form">
+                                <input type="hidden" name="_csrf" value="<?= e(Session::csrfToken()) ?>">
+                                <input type="hidden" name="action" value="remove_dependency">
+                                <input type="hidden" name="dependsOnTask" value="<?= (int) $dependency['idTask'] ?>">
+                                <button class="btn btn-sm btn-danger" type="submit">Remove</button>
+                            </form>
+                        </li>
+                    <?php endforeach; ?>
+                </ul>
+            <?php else: ?>
+                <p class="muted">No dependencies.</p>
+            <?php endif; ?>
+            <form method="post" action="edit.php?id=<?= $idTask ?>" class="inline-action-form">
+                <input type="hidden" name="_csrf" value="<?= e(Session::csrfToken()) ?>">
+                <input type="hidden" name="action" value="add_dependency">
+                <label for="dependsOnTask">This task depends on</label>
+                <select id="dependsOnTask" name="dependsOnTask" required>
+                    <option value="">Select a task</option>
+                    <?php foreach ($availableTasks as $candidate): ?>
+                        <?php if ($candidate->getIdTask() !== $idTask): ?>
+                            <option value="<?= $candidate->getIdTask() ?>"><?= e($candidate->getTitleTask()) ?></option>
+                        <?php endif; ?>
+                    <?php endforeach; ?>
+                </select>
+                <button class="btn btn-secondary" type="submit">Add Dependency</button>
+            </form>
+        </section>
+
+        <section class="task-relations" aria-labelledby="recurrence-heading">
+            <h2 id="recurrence-heading">Repeat Schedule</h2>
+            <?php if ($recurrence !== null && (int) $recurrence['isEnabled'] === 1): ?>
+                <p class="muted">Next occurrence: <?= e((string) $recurrence['nextDueDate']) ?></p>
+            <?php endif; ?>
+            <form method="post" action="edit.php?id=<?= $idTask ?>" class="inline-action-form">
+                <input type="hidden" name="_csrf" value="<?= e(Session::csrfToken()) ?>">
+                <input type="hidden" name="action" value="save_recurrence">
+                <label for="frequency">Repeat</label>
+                <select id="frequency" name="frequency">
+                    <option value="">Does not repeat</option>
+                    <?php foreach (['daily' => 'Daily', 'weekly' => 'Weekly', 'monthly' => 'Monthly', 'yearly' => 'Yearly'] as $value => $label): ?>
+                        <option value="<?= e($value) ?>" <?= ($recurrence['frequency'] ?? '') === $value && (int) ($recurrence['isEnabled'] ?? 0) === 1 ? 'selected' : '' ?>><?= e($label) ?></option>
+                    <?php endforeach; ?>
+                </select>
+                <label for="intervalCount">Every N periods</label>
+                <input id="intervalCount" type="number" name="intervalCount" min="1" max="365" value="<?= (int) ($recurrence['intervalCount'] ?? 1) ?>">
+                <label for="endsOn">Ends on (optional)</label>
+                <input id="endsOn" type="date" name="endsOn" value="<?= e((string) ($recurrence['endsOn'] ?? '')) ?>">
+                <button class="btn btn-secondary" type="submit">Save Repeat Schedule</button>
+            </form>
+            <p class="muted small">A new task is generated when this task is completed.</p>
+        </section>
     </section>
 </main>
 <?php renderFooter(); ?>

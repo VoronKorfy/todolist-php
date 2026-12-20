@@ -71,6 +71,9 @@ class TaskRepository
                 t.isArchived,
                 t.createdAt,
                 t.updatedAt,
+                t.deletedAt,
+                t.parentTaskId,
+                t.idRecurrence,
                 t.idCategory,
                 c.categoryName,
                 t.idPriority,
@@ -86,56 +89,7 @@ class TaskRepository
             LEFT JOIN tags tg       ON tt.idTag = tg.idTag
         ";
 
-        $conditions = [];
-        $params = [];
-
-        $archivedOnly = !empty($filters['archived_only']);
-        $conditions[] = $archivedOnly ? 't.isArchived = 1' : 't.isArchived = 0';
-
-        if (!empty($filters['status'])) {
-            $conditions[] = 't.idStatus = :status';
-            $params[':status'] = (int) $filters['status'];
-        }
-
-        if (!empty($filters['priority'])) {
-            $conditions[] = 't.idPriority = :priority';
-            $params[':priority'] = (int) $filters['priority'];
-        }
-
-        if (!empty($filters['category'])) {
-            $conditions[] = 't.idCategory = :category';
-            $params[':category'] = (int) $filters['category'];
-        }
-
-        if (!empty($filters['tag'])) {
-            $conditions[] = 'EXISTS (SELECT 1 FROM tasks_tags sub WHERE sub.idTask = t.idTask AND sub.idTag = :tag)';
-            $params[':tag'] = (int) $filters['tag'];
-        }
-
-        if (!empty($filters['no_deadline'])) {
-            $conditions[] = 't.dueDate IS NULL';
-        }
-
-        if (!empty($filters['overdue'])) {
-            $conditions[] = "t.dueDate IS NOT NULL AND t.dueDate < CURDATE() AND s.statusName NOT IN ('Completed', 'Cancelled')";
-        }
-
-        if (!empty($filters['date_from']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $filters['date_from'])) {
-            $conditions[] = 'COALESCE(t.dueDate, DATE(t.createdAt)) >= :dateFrom';
-            $params[':dateFrom'] = $filters['date_from'];
-        }
-
-        if (!empty($filters['date_to']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $filters['date_to'])) {
-            $conditions[] = 'COALESCE(t.dueDate, DATE(t.createdAt)) <= :dateTo';
-            $params[':dateTo'] = $filters['date_to'];
-        }
-
-        if (!empty($filters['search'])) {
-            $conditions[] = '(t.titleTask LIKE :searchTitle OR t.description LIKE :searchDesc)';
-            $like = '%' . trim((string) $filters['search']) . '%';
-            $params[':searchTitle'] = $like;
-            $params[':searchDesc'] = $like;
-        }
+        [$conditions, $params] = $this->buildFilterConditions($filters);
 
         if ($conditions !== []) {
             $sql .= ' WHERE ' . implode(' AND ', $conditions);
@@ -207,6 +161,9 @@ class TaskRepository
                 t.isArchived,
                 t.createdAt,
                 t.updatedAt,
+                t.deletedAt,
+                t.parentTaskId,
+                t.idRecurrence,
                 t.idCategory,
                 c.categoryName,
                 t.idPriority,
@@ -243,7 +200,8 @@ class TaskRepository
             idStatus: $task->getIdStatus(),
             tagIds: $tagIds,
             progress: $task->getProgress(),
-            isArchived: $task->isArchived()
+            isArchived: $task->isArchived(),
+            parentTaskId: $task->getParentTaskId()
         );
     }
 
@@ -257,16 +215,17 @@ class TaskRepository
         int $idStatus,
         array $tagIds = [],
         int $progress = 0,
-        bool $isArchived = false
+        bool $isArchived = false,
+        ?int $parentTaskId = null
     ): int {
         $this->pdo->beginTransaction();
         try {
             [$idStatus, $progress] = $this->syncStatusAndProgress($idStatus, $progress);
             $completedAt = $this->isCompletedStatus($idStatus) ? 'NOW()' : null;
             $stmt = $this->pdo->prepare("
-                INSERT INTO tasks (titleTask, description, dueDate, progress, isArchived, idCategory, idPriority, idStatus, completedAt)
+                INSERT INTO tasks (titleTask, description, dueDate, progress, isArchived, idCategory, idPriority, idStatus, completedAt, parentTaskId)
                 VALUES (:titleTask, :description, :dueDate, :progress, :isArchived, :idCategory, :idPriority, :idStatus,
-                        " . ($completedAt === null ? 'NULL' : 'CURRENT_TIMESTAMP') . ")
+                        " . ($completedAt === null ? 'NULL' : 'CURRENT_TIMESTAMP') . ", :parentTaskId)
             ");
             $stmt->execute([
                 ':titleTask'   => $titleTask,
@@ -277,6 +236,7 @@ class TaskRepository
                 ':idCategory'  => $idCategory,
                 ':idPriority'  => $idPriority,
                 ':idStatus'    => $idStatus,
+                ':parentTaskId' => $parentTaskId,
             ]);
 
             $taskId = (int) $this->pdo->lastInsertId();
@@ -299,7 +259,17 @@ class TaskRepository
 
         $this->pdo->beginTransaction();
         try {
+            $priorStatusStmt = $this->pdo->prepare('SELECT idStatus FROM tasks WHERE idTask=:id FOR UPDATE');
+            $priorStatusStmt->execute([':id' => $task->getIdTask()]);
+            $priorStatus = $priorStatusStmt->fetchColumn();
             [$idStatus, $progress] = $this->syncStatusAndProgress($task->getIdStatus(), $task->getProgress());
+            if ($priorStatus !== false
+                && !$this->isCompletedStatus((int) $priorStatus)
+                && $this->isCompletedStatus($idStatus)
+                && $this->hasIncompleteDependencies((int) $task->getIdTask())) {
+                $this->pdo->rollBack();
+                return false;
+            }
             $completedAtSql = $this->isCompletedStatus($idStatus)
                 ? 'completedAt = COALESCE(completedAt, CURRENT_TIMESTAMP)'
                 : 'completedAt = NULL';
@@ -314,6 +284,7 @@ class TaskRepository
                     idCategory  = :idCategory,
                     idPriority  = :idPriority,
                     idStatus    = :idStatus,
+                    parentTaskId = :parentTaskId,
                     {$completedAtSql}
                 WHERE idTask = :idTask
             ");
@@ -331,9 +302,15 @@ class TaskRepository
                 ':idCategory'  => $task->getIdCategory(),
                 ':idPriority'  => $task->getIdPriority(),
                 ':idStatus'    => $idStatus,
+                ':parentTaskId' => $task->getParentTaskId(),
             ]);
 
             $this->syncTags($task->getIdTask(), $tagIds);
+            if ($priorStatus !== false
+                && !$this->isCompletedStatus((int) $priorStatus)
+                && $this->isCompletedStatus($idStatus)) {
+                $this->generateNextRecurrence((int) $task->getIdTask());
+            }
             $this->pdo->commit();
             return true;
         } catch (Throwable $e) {
@@ -356,17 +333,33 @@ class TaskRepository
         $completedSql = $completed
             ? 'COALESCE(completedAt, CURRENT_TIMESTAMP)'
             : 'NULL';
-        $stmt = $this->pdo->prepare(
-            'UPDATE tasks SET idStatus = :idStatus' . $progressSql .
-            ', completedAt = ' . $completedSql . ' WHERE idTask = :idTask'
-        );
-        $stmt->execute([':idStatus' => $idStatus, ':idTask' => $idTask]);
-        if ($stmt->rowCount() > 0) {
+        $this->pdo->beginTransaction();
+        try {
+            $current = $this->pdo->prepare('SELECT idStatus FROM tasks WHERE idTask=:id AND deletedAt IS NULL FOR UPDATE');
+            $current->execute([':id' => $idTask]);
+            $currentStatus = $current->fetchColumn();
+            if ($currentStatus === false) {
+                $this->pdo->commit();
+                return false;
+            }
+            if ($completed && !$this->isCompletedStatus((int) $currentStatus) && $this->hasIncompleteDependencies($idTask)) {
+                $this->pdo->rollBack();
+                return false;
+            }
+            $stmt = $this->pdo->prepare(
+                'UPDATE tasks SET idStatus = :idStatus' . $progressSql .
+                ', completedAt = ' . $completedSql . ' WHERE idTask = :idTask'
+            );
+            $stmt->execute([':idStatus' => $idStatus, ':idTask' => $idTask]);
+            if (!$this->isCompletedStatus((int) $currentStatus) && $completed) {
+                $this->generateNextRecurrence($idTask);
+            }
+            $this->pdo->commit();
             return true;
+        } catch (Throwable $e) {
+            if ($this->pdo->inTransaction()) $this->pdo->rollBack();
+            throw $e;
         }
-        $check = $this->pdo->prepare('SELECT 1 FROM tasks WHERE idTask = :id LIMIT 1');
-        $check->execute([':id' => $idTask]);
-        return $check->fetchColumn() !== false;
     }
 
     public function archive(int $idTask): bool
@@ -396,9 +389,192 @@ class TaskRepository
 
     public function deleteTask(int $idTask): bool
     {
-        $stmt = $this->pdo->prepare('DELETE FROM tasks WHERE idTask = :idTask');
+        return $this->softDelete($idTask);
+    }
+
+    public function softDelete(int $idTask): bool
+    {
+        $stmt = $this->pdo->prepare('UPDATE tasks SET deletedAt=CURRENT_TIMESTAMP WHERE idTask=:idTask AND deletedAt IS NULL');
         $stmt->execute([':idTask' => $idTask]);
         return $stmt->rowCount() > 0;
+    }
+
+    public function restoreDeleted(int $idTask): bool
+    {
+        $stmt = $this->pdo->prepare('UPDATE tasks SET deletedAt=NULL WHERE idTask=:idTask AND deletedAt IS NOT NULL');
+        $stmt->execute([':idTask' => $idTask]);
+        return $stmt->rowCount() > 0;
+    }
+
+    public function permanentlyDeleteTask(int $idTask): bool
+    {
+        $this->pdo->beginTransaction();
+        try {
+            $recurrence = $this->pdo->prepare('SELECT idRecurrence, deletedAt FROM tasks WHERE idTask=:id FOR UPDATE');
+            $recurrence->execute([':id' => $idTask]);
+            $row = $recurrence->fetch();
+            if (!$row || $row['deletedAt'] === null) {
+                $this->pdo->commit();
+                return false;
+            }
+            $recurrenceId = $row['idRecurrence'];
+            if ($recurrenceId !== null) {
+                $disable = $this->pdo->prepare('UPDATE task_recurrences SET isEnabled=0 WHERE idTemplateTask=:id');
+                $disable->execute([':id' => $idTask]);
+            }
+            $stmt = $this->pdo->prepare('DELETE FROM tasks WHERE idTask = :idTask');
+            $stmt->execute([':idTask' => $idTask]);
+            if ($recurrenceId !== null) {
+                $remaining = $this->pdo->prepare('SELECT COUNT(*) FROM tasks WHERE idRecurrence=:id');
+                $remaining->execute([':id' => $recurrenceId]);
+                if ((int) $remaining->fetchColumn() === 0) {
+                    $this->pdo->prepare('DELETE FROM task_recurrences WHERE idRecurrence=:id')->execute([':id' => $recurrenceId]);
+                }
+            }
+            $this->pdo->commit();
+            return $stmt->rowCount() > 0;
+        } catch (Throwable $e) {
+            if ($this->pdo->inTransaction()) $this->pdo->rollBack();
+            throw $e;
+        }
+    }
+
+    public function createSubtask(int $parentTaskId, string $title): int
+    {
+        $parent = $this->findById($parentTaskId);
+        $title = trim($title);
+        if ($parent === null || $parent->isDeleted() || $title === '' || mb_strlen($title) > 100) {
+            return 0;
+        }
+        $pending = $this->pdo->query("SELECT idStatus FROM statuses WHERE statusName='Pending' LIMIT 1")->fetchColumn();
+        if (!is_numeric($pending)) {
+            throw new RuntimeException('Pending status is not configured.');
+        }
+        return $this->createTask(
+            titleTask: $title,
+            description: null,
+            dueDate: null,
+            idCategory: $parent->getIdCategory(),
+            idPriority: $parent->getIdPriority(),
+            idStatus: (int) $pending,
+            parentTaskId: $parentTaskId
+        );
+    }
+
+    /** @return Task[] */
+    public function getSubtasks(int $parentTaskId): array
+    {
+        return $this->findAll(['parent_task' => $parentTaskId]);
+    }
+
+    /** @return array<int, array{idTask:int,titleTask:string,statusName:string}> */
+    public function getTaskDependencies(int $taskId): array
+    {
+        $stmt = $this->pdo->prepare("
+            SELECT d.dependsOnTask AS idTask, t.titleTask, s.statusName
+            FROM task_dependencies d
+            JOIN tasks t ON t.idTask=d.dependsOnTask
+            JOIN statuses s ON s.idStatus=t.idStatus
+            WHERE d.idTask=:taskId AND t.deletedAt IS NULL
+            ORDER BY t.titleTask
+        ");
+        $stmt->execute([':taskId' => $taskId]);
+        return $stmt->fetchAll();
+    }
+
+    public function addTaskDependency(int $taskId, int $dependsOnTaskId): bool
+    {
+        if ($taskId === $dependsOnTaskId) return false;
+        $check = $this->pdo->prepare('SELECT COUNT(*) FROM tasks WHERE idTask IN (:taskId,:dependency) AND deletedAt IS NULL');
+        $check->execute([':taskId' => $taskId, ':dependency' => $dependsOnTaskId]);
+        if ((int) $check->fetchColumn() !== 2) return false;
+
+        $cycle = $this->pdo->prepare("
+            WITH RECURSIVE requirements(idTask) AS (
+                SELECT dependsOnTask FROM task_dependencies WHERE idTask=:dependency
+                UNION DISTINCT
+                SELECT d.dependsOnTask FROM task_dependencies d
+                JOIN requirements r ON d.idTask=r.idTask
+            )
+            SELECT COUNT(*) FROM requirements WHERE idTask=:taskId
+        ");
+        $cycle->execute([':dependency' => $dependsOnTaskId, ':taskId' => $taskId]);
+        if ((int) $cycle->fetchColumn() > 0) return false;
+
+        $insert = $this->pdo->prepare('INSERT IGNORE INTO task_dependencies (idTask,dependsOnTask) VALUES (:taskId,:dependency)');
+        $insert->execute([':taskId' => $taskId, ':dependency' => $dependsOnTaskId]);
+        return $insert->rowCount() > 0;
+    }
+
+    public function removeTaskDependency(int $taskId, int $dependsOnTaskId): bool
+    {
+        $stmt = $this->pdo->prepare('DELETE FROM task_dependencies WHERE idTask=:taskId AND dependsOnTask=:dependency');
+        $stmt->execute([':taskId' => $taskId, ':dependency' => $dependsOnTaskId]);
+        return $stmt->rowCount() > 0;
+    }
+
+    /** @return array<string, mixed>|null */
+    public function getRecurrence(int $taskId): ?array
+    {
+        $stmt = $this->pdo->prepare("
+            SELECT r.idRecurrence, r.frequency, r.intervalCount, r.endsOn, r.nextDueDate, r.isEnabled
+            FROM tasks t JOIN task_recurrences r ON r.idRecurrence=t.idRecurrence
+            WHERE t.idTask=:taskId
+        ");
+        $stmt->execute([':taskId' => $taskId]);
+        $result = $stmt->fetch();
+        return $result ?: null;
+    }
+
+    public function configureRecurrence(int $taskId, ?string $frequency, int $interval, ?string $endsOn): bool
+    {
+        $task = $this->findById($taskId);
+        if ($task === null || $task->isDeleted()) return false;
+        $allowed = ['daily', 'weekly', 'monthly', 'yearly'];
+        if ($frequency === null || $frequency === '') {
+            $stmt = $this->pdo->prepare('UPDATE task_recurrences r JOIN tasks t ON t.idRecurrence=r.idRecurrence SET r.isEnabled=0 WHERE t.idTask=:taskId');
+            $stmt->execute([':taskId' => $taskId]);
+            return $stmt->rowCount() > 0 || $task->getRecurrenceId() === null;
+        }
+        if (!in_array($frequency, $allowed, true) || $interval < 1 || $interval > 365 || $task->getDueDate() === null) {
+            return false;
+        }
+        if ($endsOn !== null && $endsOn !== '' && !self::isValidDate($endsOn)) return false;
+        $dueDate = $task->getDueDate();
+        $anchorDay = (int) substr($dueDate, 8, 2);
+        $anchorMonth = (int) substr($dueDate, 5, 2);
+        $nextDue = $this->nextRecurrenceDate($dueDate, $frequency, $interval, $anchorDay, $anchorMonth);
+        if ($endsOn !== null && $endsOn !== '' && $nextDue > $endsOn) return false;
+        $this->pdo->beginTransaction();
+        try {
+            $existing = $task->getRecurrenceId();
+            if ($existing !== null) {
+                $stmt = $this->pdo->prepare('UPDATE task_recurrences SET frequency=:frequency, intervalCount=:interval, anchorDay=:anchorDay, anchorMonth=:anchorMonth, endsOn=:endsOn, isEnabled=1 WHERE idRecurrence=:id');
+                $stmt->execute([
+                    ':frequency' => $frequency, ':interval' => $interval,
+                    ':anchorDay' => $anchorDay, ':anchorMonth' => $anchorMonth,
+                    ':endsOn' => $endsOn ?: null, ':id' => $existing,
+                ]);
+            } else {
+                $stmt = $this->pdo->prepare('INSERT INTO task_recurrences (idTemplateTask,frequency,intervalCount,anchorDay,anchorMonth,endsOn,nextDueDate) VALUES (:taskId,:frequency,:interval,:anchorDay,:anchorMonth,:endsOn,:nextDue)');
+                $stmt->execute([
+                    ':taskId' => $taskId, ':frequency' => $frequency,
+                    ':interval' => $interval, ':anchorDay' => $anchorDay,
+                    ':anchorMonth' => $anchorMonth, ':endsOn' => $endsOn ?: null, ':nextDue' => $nextDue,
+                ]);
+                $recurrenceId = (int) $this->pdo->lastInsertId();
+                $this->pdo->prepare('UPDATE tasks SET idRecurrence=:recurrence WHERE idTask=:taskId')
+                    ->execute([':recurrence' => $recurrenceId, ':taskId' => $taskId]);
+                if ($task->getStatusName() === 'Completed') {
+                    $this->generateNextRecurrence($taskId);
+                }
+            }
+            $this->pdo->commit();
+            return true;
+        } catch (Throwable $e) {
+            if ($this->pdo->inTransaction()) $this->pdo->rollBack();
+            throw $e;
+        }
     }
 
     /** @return Task[] */
@@ -414,6 +590,9 @@ class TaskRepository
                 t.isArchived,
                 t.createdAt,
                 t.updatedAt,
+                t.deletedAt,
+                t.parentTaskId,
+                t.idRecurrence,
                 t.idCategory,
                 c.categoryName,
                 t.idPriority,
@@ -430,6 +609,7 @@ class TaskRepository
             WHERE t.isArchived = 0
               AND t.dueDate IS NOT NULL
               AND s.statusName NOT IN ('Completed', 'Cancelled')
+              AND t.deletedAt IS NULL
               AND t.dueDate <= DATE_ADD(CURDATE(), INTERVAL :daysAhead DAY)
             GROUP BY t.idTask
             ORDER BY t.dueDate ASC, p.idPriority DESC
@@ -449,7 +629,7 @@ class TaskRepository
     /** @return array<string, mixed> */
     public function getDashboardStats(?string $dateFrom = null, ?string $dateTo = null, array $filters = []): array
     {
-        $dateConds = ['t.isArchived = 0'];
+        $dateConds = ['t.isArchived = 0', 't.deletedAt IS NULL'];
         $params = [];
 
         if ($dateFrom !== null && preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateFrom)) {
@@ -500,7 +680,7 @@ class TaskRepository
         $byStatusStmt = $this->pdo->prepare("
             SELECT s.statusName AS label, COUNT(t.idTask) AS total
             FROM statuses s
-            LEFT JOIN tasks t ON s.idStatus = t.idStatus AND " . implode(' AND ', $dateConds) . "
+            LEFT JOIN tasks t ON s.idStatus = t.idStatus AND t.isArchived = 0 AND t.deletedAt IS NULL AND " . implode(' AND ', $dateConds) . "
             GROUP BY s.idStatus, s.statusName
             ORDER BY s.idStatus ASC
         ");
@@ -539,6 +719,7 @@ class TaskRepository
 
         $completedConds = [
             't.isArchived = 0',
+            't.deletedAt IS NULL',
             "s.statusName = 'Completed'",
             't.completedAt IS NOT NULL',
         ];
@@ -609,9 +790,17 @@ class TaskRepository
             $conditions[] = 'EXISTS (SELECT 1 FROM tasks_tags ft WHERE ft.idTask=t.idTask AND ft.idTag=:tag)';
             $params[':tag'] = (int) $filters['tag'];
         }
+        foreach (['date_from' => '>=', 'date_to' => '<='] as $key => $operator) {
+            $date = (string) ($filters[$key] ?? '');
+            if ($date !== '' && self::isValidDate($date)) {
+                $placeholder = ':' . $key;
+                $conditions[] = 'COALESCE(t.dueDate, DATE(t.createdAt)) ' . $operator . ' ' . $placeholder;
+                $params[$placeholder] = $date;
+            }
+        }
         $extra = $conditions === [] ? '' : ' AND ' . implode(' AND ', $conditions);
         $sql = $this->taskSelectSql() . "
-            WHERE t.isArchived = 0
+            WHERE t.isArchived = 0 AND t.deletedAt IS NULL
               AND t.dueDate IS NOT NULL
               AND t.dueDate < CURDATE()
               AND s.statusName NOT IN ('Completed', 'Cancelled')
@@ -641,9 +830,17 @@ class TaskRepository
             $conditions[] = 'EXISTS (SELECT 1 FROM tasks_tags ft WHERE ft.idTask=t.idTask AND ft.idTag=:tag)';
             $params[':tag'] = (int) $filters['tag'];
         }
+        foreach (['date_from' => '>=', 'date_to' => '<='] as $key => $operator) {
+            $date = (string) ($filters[$key] ?? '');
+            if ($date !== '' && self::isValidDate($date)) {
+                $placeholder = ':' . $key;
+                $conditions[] = 'COALESCE(t.dueDate, DATE(t.createdAt)) ' . $operator . ' ' . $placeholder;
+                $params[$placeholder] = $date;
+            }
+        }
         $extra = $conditions === [] ? '' : ' AND ' . implode(' AND ', $conditions);
         $sql = $this->taskSelectSql() . "
-            WHERE t.isArchived = 0
+            WHERE t.isArchived = 0 AND t.deletedAt IS NULL
               AND t.dueDate IS NOT NULL
               AND t.dueDate >= CURDATE()
               AND t.dueDate <= DATE_ADD(CURDATE(), INTERVAL 14 DAY)
@@ -674,14 +871,22 @@ class TaskRepository
             $conditions[] = 'EXISTS (SELECT 1 FROM tasks_tags ft WHERE ft.idTask=t.idTask AND ft.idTag=:tag)';
             $params[':tag'] = (int) $filters['tag'];
         }
+        foreach (['date_from' => '>=', 'date_to' => '<='] as $key => $operator) {
+            $date = (string) ($filters[$key] ?? '');
+            if ($date !== '' && self::isValidDate($date)) {
+                $placeholder = ':' . $key;
+                $conditions[] = 'COALESCE(t.dueDate, DATE(t.createdAt)) ' . $operator . ' ' . $placeholder;
+                $params[$placeholder] = $date;
+            }
+        }
         $extra = $conditions === [] ? '' : ' AND ' . implode(' AND ', $conditions);
         $stmt = $this->pdo->prepare("
             SELECT tg.tagName, COUNT(DISTINCT tt.idTask) AS totalTasks
             FROM tags tg
             LEFT JOIN tasks_tags tt ON tt.idTag = tg.idTag
-            LEFT JOIN tasks t ON t.idTask = tt.idTask AND t.isArchived = 0" . $extra . "
+            LEFT JOIN tasks t ON t.idTask = tt.idTask AND t.isArchived = 0 AND t.deletedAt IS NULL" . $extra . "
             GROUP BY tg.idTag, tg.tagName
-            HAVING COUNT(DISTINCT tt.idTask) > 0
+            HAVING COUNT(DISTINCT t.idTask) > 0
             ORDER BY totalTasks DESC, tg.tagName ASC
         ");
         $stmt->execute($params);
@@ -693,6 +898,7 @@ class TaskRepository
         return "
             SELECT t.idTask, t.titleTask, t.description, t.dueDate, t.progress,
                    t.isArchived, t.createdAt, t.updatedAt, t.completedAt,
+                   t.deletedAt, t.parentTaskId, t.idRecurrence,
                    t.idCategory, c.categoryName, t.idPriority, p.priorityLevel,
                    t.idStatus, s.statusName,
                    GROUP_CONCAT(DISTINCT CONCAT(tg.idTag, ':', tg.tagName)
@@ -712,7 +918,7 @@ class TaskRepository
         $stmt = $this->pdo->query("
             SELECT s.idStatus, s.statusName, COUNT(t.idTask) AS totalTasks
             FROM statuses s
-            LEFT JOIN tasks t ON s.idStatus = t.idStatus AND t.isArchived = 0
+            LEFT JOIN tasks t ON s.idStatus = t.idStatus AND t.isArchived = 0 AND t.deletedAt IS NULL
             GROUP BY s.idStatus, s.statusName
             ORDER BY s.idStatus ASC
         ");
@@ -723,7 +929,175 @@ class TaskRepository
     public function countAll(array $filters = []): int
     {
         unset($filters['limit'], $filters['offset']);
-        return count($this->findAll($filters));
+        [$conditions, $params] = $this->buildFilterConditions($filters);
+        $sql = 'SELECT COUNT(*) FROM tasks t JOIN statuses s ON s.idStatus=t.idStatus';
+        if ($conditions !== []) {
+            $sql .= ' WHERE ' . implode(' AND ', $conditions);
+        }
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute($params);
+        return (int) $stmt->fetchColumn();
+    }
+
+    /**
+     * @param array<string, mixed> $filters
+     * @return array{0: string[], 1: array<string, mixed>}
+     */
+    private function buildFilterConditions(array $filters): array
+    {
+        $conditions = [];
+        $params = [];
+        $view = (string) ($filters['view'] ?? '');
+        if ($view === 'trash') {
+            $conditions[] = 't.deletedAt IS NOT NULL';
+        } else {
+            $conditions[] = 't.deletedAt IS NULL';
+            $conditions[] = !empty($filters['archived_only']) ? 't.isArchived = 1' : 't.isArchived = 0';
+        }
+        foreach (['status' => 't.idStatus', 'priority' => 't.idPriority', 'category' => 't.idCategory'] as $key => $column) {
+            if (!empty($filters[$key])) {
+                $conditions[] = $column . ' = :' . $key;
+                $params[':' . $key] = (int) $filters[$key];
+            }
+        }
+        if (!empty($filters['tag'])) {
+            $conditions[] = 'EXISTS (SELECT 1 FROM tasks_tags sub WHERE sub.idTask=t.idTask AND sub.idTag=:tag)';
+            $params[':tag'] = (int) $filters['tag'];
+        }
+        if (!empty($filters['no_deadline'])) {
+            $conditions[] = 't.dueDate IS NULL';
+        }
+        if (!empty($filters['overdue'])) {
+            $conditions[] = "t.dueDate IS NOT NULL AND t.dueDate<CURDATE() AND s.statusName NOT IN ('Completed','Cancelled')";
+        }
+        if (!empty($filters['date_from']) && self::isValidDate((string) $filters['date_from'])) {
+            $conditions[] = 'COALESCE(t.dueDate, DATE(t.createdAt)) >= :dateFrom';
+            $params[':dateFrom'] = $filters['date_from'];
+        }
+        if (!empty($filters['date_to']) && self::isValidDate((string) $filters['date_to'])) {
+            $conditions[] = 'COALESCE(t.dueDate, DATE(t.createdAt)) <= :dateTo';
+            $params[':dateTo'] = $filters['date_to'];
+        }
+        if (!empty($filters['parent_task'])) {
+            $conditions[] = 't.parentTaskId = :parentTask';
+            $params[':parentTask'] = (int) $filters['parent_task'];
+        }
+        if (!empty($filters['search'])) {
+            $conditions[] = '(t.titleTask LIKE :searchTitle OR t.description LIKE :searchDesc)';
+            $like = '%' . trim((string) $filters['search']) . '%';
+            $params[':searchTitle'] = $like;
+            $params[':searchDesc'] = $like;
+        }
+        return [$conditions, $params];
+    }
+
+    private static function isValidDate(string $date): bool
+    {
+        $parsed = DateTimeImmutable::createFromFormat('!Y-m-d', $date);
+        return $parsed !== false && $parsed->format('Y-m-d') === $date;
+    }
+
+    private function generateNextRecurrence(int $taskId): void
+    {
+        $stmt = $this->pdo->prepare("
+            SELECT r.idRecurrence, r.frequency, r.intervalCount, r.anchorDay, r.anchorMonth, r.endsOn, r.nextDueDate,
+                   t.titleTask, t.description, t.idCategory, t.idPriority
+            FROM tasks t
+            JOIN task_recurrences r ON r.idRecurrence=t.idRecurrence
+            WHERE t.idTask=:taskId AND r.isEnabled=1
+            FOR UPDATE
+        ");
+        $stmt->execute([':taskId' => $taskId]);
+        $series = $stmt->fetch();
+        if (!$series) return;
+
+        $dueDate = (string) $series['nextDueDate'];
+        if ($series['endsOn'] !== null && $dueDate > (string) $series['endsOn']) {
+            $this->pdo->prepare('UPDATE task_recurrences SET isEnabled=0 WHERE idRecurrence=:id')
+                ->execute([':id' => $series['idRecurrence']]);
+            return;
+        }
+
+        $pending = $this->pdo->query("SELECT idStatus FROM statuses WHERE statusName='Pending' LIMIT 1")->fetchColumn();
+        if (!is_numeric($pending)) {
+            throw new RuntimeException('Pending status is not configured.');
+        }
+        $insert = $this->pdo->prepare("
+            INSERT IGNORE INTO tasks
+                (titleTask, description, dueDate, progress, isArchived, idCategory, idPriority, idStatus, idRecurrence)
+            VALUES
+                (:title, :description, :dueDate, 0, 0, :category, :priority, :status, :recurrence)
+        ");
+        $insert->execute([
+            ':title' => $series['titleTask'],
+            ':description' => $series['description'],
+            ':dueDate' => $dueDate,
+            ':category' => $series['idCategory'],
+            ':priority' => $series['idPriority'],
+            ':status' => (int) $pending,
+            ':recurrence' => $series['idRecurrence'],
+        ]);
+        $nextDate = $this->nextRecurrenceDate(
+            $dueDate,
+            (string) $series['frequency'],
+            (int) $series['intervalCount'],
+            isset($series['anchorDay']) ? (int) $series['anchorDay'] : null,
+            isset($series['anchorMonth']) ? (int) $series['anchorMonth'] : null
+        );
+        if ($insert->rowCount() > 0) {
+            $newTaskId = (int) $this->pdo->lastInsertId();
+            $copyTags = $this->pdo->prepare(
+                'INSERT IGNORE INTO tasks_tags (idTask, idTag) SELECT :newTask, idTag FROM tasks_tags WHERE idTask=:template'
+            );
+            $copyTags->execute([':newTask' => $newTaskId, ':template' => $taskId]);
+        }
+        $enabled = $series['endsOn'] === null || $nextDate <= (string) $series['endsOn'];
+        $this->pdo->prepare('UPDATE task_recurrences SET nextDueDate=:nextDate, isEnabled=:enabled WHERE idRecurrence=:id')
+            ->execute([
+                ':nextDate' => $nextDate,
+                ':enabled' => $enabled ? 1 : 0,
+                ':id' => $series['idRecurrence'],
+            ]);
+    }
+
+    private function hasIncompleteDependencies(int $taskId): bool
+    {
+        $stmt = $this->pdo->prepare("
+            SELECT COUNT(*)
+            FROM task_dependencies d
+            JOIN tasks dependency ON dependency.idTask=d.dependsOnTask
+            JOIN statuses s ON s.idStatus=dependency.idStatus
+            WHERE d.idTask=:taskId AND s.statusName<>'Completed'
+        ");
+        $stmt->execute([':taskId' => $taskId]);
+        return (int) $stmt->fetchColumn() > 0;
+    }
+
+    private function nextRecurrenceDate(string $date, string $frequency, int $interval, ?int $anchorDay = null, ?int $anchorMonth = null): string
+    {
+        $base = DateTimeImmutable::createFromFormat('!Y-m-d', $date, new DateTimeZone('Asia/Baku'));
+        if ($base === false) {
+            throw new InvalidArgumentException('Cannot calculate recurrence from an invalid date.');
+        }
+        if ($frequency === 'daily') return $base->modify("+{$interval} days")->format('Y-m-d');
+        if ($frequency === 'weekly') return $base->modify("+{$interval} weeks")->format('Y-m-d');
+        if ($frequency === 'monthly') {
+            $day = $anchorDay ?? (int) $base->format('d');
+            $target = $base->modify('first day of this month')->modify("+{$interval} months");
+            return $target->setDate(
+                (int) $target->format('Y'),
+                (int) $target->format('m'),
+                min($day, (int) $target->format('t'))
+            )->format('Y-m-d');
+        }
+        if ($frequency === 'yearly') {
+            $year = (int) $base->format('Y') + $interval;
+            $month = $anchorMonth ?? (int) $base->format('m');
+            $monthStart = $base->setDate($year, $month, 1);
+            $day = min($anchorDay ?? (int) $base->format('d'), (int) $monthStart->format('t'));
+            return $base->setDate($year, $month, $day)->format('Y-m-d');
+        }
+        throw new InvalidArgumentException('Unsupported recurrence frequency.');
     }
 
     private function isCompletedStatus(int $idStatus): bool
@@ -812,7 +1186,10 @@ class TaskRepository
             isArchived: !empty($row['isArchived']),
             createdAt: $row['createdAt'] !== null ? (string) $row['createdAt'] : null,
             updatedAt: $row['updatedAt'] !== null ? (string) $row['updatedAt'] : null,
-            progress: (int) ($row['progress'] ?? 0)
+            progress: (int) ($row['progress'] ?? 0),
+            parentTaskId: isset($row['parentTaskId']) ? (int) $row['parentTaskId'] : null,
+            deletedAt: isset($row['deletedAt']) ? (string) $row['deletedAt'] : null,
+            recurrenceId: isset($row['idRecurrence']) ? (int) $row['idRecurrence'] : null
         );
     }
 }

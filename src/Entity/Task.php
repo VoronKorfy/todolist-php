@@ -19,7 +19,10 @@ class Task
         private bool $isArchived = false,
         private ?string $createdAt = null,
         private ?string $updatedAt = null,
-        private int $progress = 0
+        private int $progress = 0,
+        private ?int $parentTaskId = null,
+        private ?string $deletedAt = null,
+        private ?int $recurrenceId = null
     ) {}
 
     public function getIdTask(): ?int { return $this->idTask; }
@@ -38,6 +41,10 @@ class Task
     public function getCreatedAt(): ?string { return $this->createdAt; }
     public function getUpdatedAt(): ?string { return $this->updatedAt; }
     public function getProgress(): int { return $this->progress; }
+    public function getParentTaskId(): ?int { return $this->parentTaskId; }
+    public function getDeletedAt(): ?string { return $this->deletedAt; }
+    public function getRecurrenceId(): ?int { return $this->recurrenceId; }
+    public function isDeleted(): bool { return $this->deletedAt !== null; }
 
     public function isOverdue(): bool
     {

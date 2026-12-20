@@ -27,6 +27,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $idStatus = (int) ($_POST['idStatus'] ?? 0);
             if ($idStatus > 0 && $taskRepo->updateStatus($idTask, $idStatus)) {
                 Session::setFlash('success', 'Task status updated.');
+            } else {
+                Session::setFlash('error', 'Task status was not updated. Check that its dependencies are complete.');
             }
         } elseif ($action === 'archive') {
             if ($taskRepo->archive($idTask)) {
@@ -38,6 +40,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         } elseif ($action === 'delete') {
             if ($taskRepo->delete($idTask)) {
+                Session::setFlash('success', 'Task moved to Trash.');
+            }
+        } elseif ($action === 'restore_deleted') {
+            if ($taskRepo->restoreDeleted($idTask)) {
+                Session::setFlash('success', 'Task restored from Trash.');
+            }
+        } elseif ($action === 'permanent_delete') {
+            if ($taskRepo->permanentlyDeleteTask($idTask)) {
                 Session::setFlash('success', 'Task permanently deleted.');
             }
         }
@@ -60,7 +70,9 @@ if ($_GET !== []) {
     $activeFilters = Session::getFilters();
 }
 
-$view        = ($activeFilters['view'] ?? 'active') === 'archived' ? 'archived' : 'active';
+$view        = in_array(($activeFilters['view'] ?? 'active'), ['active', 'archived', 'trash'], true)
+    ? (string) $activeFilters['view']
+    : 'active';
 $statusId    = !empty($activeFilters['status']) ? (int) $activeFilters['status'] : null;
 $priorityId  = !empty($activeFilters['priority']) ? (int) $activeFilters['priority'] : null;
 $categoryId  = !empty($activeFilters['category']) ? (int) $activeFilters['category'] : null;
@@ -80,6 +92,7 @@ $taskFilters = [
     'search'        => $search !== '' ? $search : null,
     'no_deadline'   => $noDeadline,
     'archived_only' => $view === 'archived',
+    'view'          => $view,
     'sort'          => $sort,
     'overdue'       => $overdue,
 ];
@@ -127,11 +140,13 @@ renderHeader('Task List', 'list.php', $dueAlerts);
     <section class="card">
         <div class="section-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem; margin-bottom:1rem;">
             <div>
-                <h1><?= $view === 'archived' ? 'Archived Tasks' : 'Active Tasks' ?> (<?= $totalTasks ?>)</h1>
+                <h1><?= $view === 'archived' ? 'Archived Tasks' : ($view === 'trash' ? 'Trash' : 'Active Tasks') ?> (<?= $totalTasks ?>)</h1>
             </div>
             <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
                 <a href="list.php?view=active" class="btn <?= $view === 'active' ? 'btn-primary' : 'btn-secondary' ?>">Active</a>
                 <a href="list.php?view=archived" class="btn <?= $view === 'archived' ? 'btn-primary' : 'btn-secondary' ?>">Archive</a>
+                <a href="list.php?view=trash" class="btn <?= $view === 'trash' ? 'btn-primary' : 'btn-secondary' ?>">Trash</a>
+                <a href="export_ics.php" class="btn btn-secondary">Export Calendar</a>
                 <a href="export_csv.php?<?= e($exportQuery) ?>" class="btn btn-secondary">Export CSV</a>
                 <button type="button" onclick="window.print()" class="btn btn-secondary">Print</button>
             </div>
@@ -273,8 +288,21 @@ renderHeader('Task List', 'list.php', $dueAlerts);
                                     <?php endif; ?>
                                 </td>
                                 <td class="actions-cell" style="white-space:nowrap;">
-                                    <a href="edit.php?id=<?= $task->getIdTask() ?>" class="btn btn-sm btn-secondary">Edit</a>
-
+                                    <?php if ($view === 'trash'): ?>
+                                        <form method="post" action="list.php" style="display:inline;">
+                                            <input type="hidden" name="_csrf" value="<?= e(Session::csrfToken()) ?>">
+                                            <input type="hidden" name="action" value="restore_deleted">
+                                            <input type="hidden" name="idTask" value="<?= $task->getIdTask() ?>">
+                                            <button type="submit" class="btn btn-sm btn-primary">Restore</button>
+                                        </form>
+                                        <form method="post" action="list.php" style="display:inline;" onsubmit="return confirm('Permanently delete this task?');">
+                                            <input type="hidden" name="_csrf" value="<?= e(Session::csrfToken()) ?>">
+                                            <input type="hidden" name="action" value="permanent_delete">
+                                            <input type="hidden" name="idTask" value="<?= $task->getIdTask() ?>">
+                                            <button type="submit" class="btn btn-sm btn-danger">Delete Forever</button>
+                                        </form>
+                                    <?php else: ?>
+                                        <a href="edit.php?id=<?= $task->getIdTask() ?>" class="btn btn-sm btn-secondary">Edit</a>
                                     <?php if (!$task->isArchived()): ?>
                                         <form method="post" action="list.php" style="display:inline;">
                                             <input type="hidden" name="_csrf" value="<?= e(Session::csrfToken()) ?>">
@@ -291,12 +319,13 @@ renderHeader('Task List', 'list.php', $dueAlerts);
                                         </form>
                                     <?php endif; ?>
 
-                                    <form method="post" action="list.php" style="display:inline;" onsubmit="return confirm('Delete this task permanently?');">
+                                    <form method="post" action="list.php" style="display:inline;" onsubmit="return confirm('Move this task to Trash?');">
                                         <input type="hidden" name="_csrf" value="<?= e(Session::csrfToken()) ?>">
                                         <input type="hidden" name="action" value="delete">
                                         <input type="hidden" name="idTask" value="<?= $task->getIdTask() ?>">
-                                        <button type="submit" class="btn btn-sm btn-danger">Delete</button>
+                                        <button type="submit" class="btn btn-sm btn-danger">Move to Trash</button>
                                     </form>
+                                    <?php endif; ?>
                                 </td>
                             </tr>
                         <?php endforeach; ?>
