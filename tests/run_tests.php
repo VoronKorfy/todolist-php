@@ -296,13 +296,23 @@ $monthlyId = $repo->createTask('__AUTO_MONTHLY_TEST__', null, $monthlyDueDate->f
 assertTrue($repo->configureRecurrence($monthlyId, 'monthly', 1, $monthlyExpectedNext->format('Y-m-d')), 'Configured month-end recurrence');
 assertTrue($repo->updateStatus($monthlyId, $statusIds['Completed']), 'Completed month-end recurring task');
 $monthlyRecurrence = $repo->getRecurrence($monthlyId);
-assertTrue($monthlyRecurrence !== null && $monthlyRecurrence['nextDueDate'] === $monthlyExpectedNext->format('Y-m-d'), 'Month-end recurrence preserves its anchor day');
+assertTrue($monthlyRecurrence !== null, 'Month-end recurrence can be loaded');
+if ($monthlyRecurrence !== null) {
+    $monthlyOccurrenceStmt = $pdo->prepare('SELECT dueDate FROM tasks WHERE idRecurrence=:series AND idTask<>:template');
+    $monthlyOccurrenceStmt->execute([':series' => $monthlyRecurrence['idRecurrence'], ':template' => $monthlyId]);
+    assertTrue($monthlyOccurrenceStmt->fetchColumn() === $monthlyExpectedNext->format('Y-m-d'), 'Month-end occurrence preserves its anchor day');
+}
 
 $yearlyId = $repo->createTask('__AUTO_YEARLY_TEST__', null, '2028-02-29', $categoryId, $priorityId, $statusIds['Pending']);
 assertTrue($repo->configureRecurrence($yearlyId, 'yearly', 1, '2029-02-28'), 'Configured leap-day yearly recurrence');
 assertTrue($repo->updateStatus($yearlyId, $statusIds['Completed']), 'Completed leap-day recurring task');
 $yearlyRecurrence = $repo->getRecurrence($yearlyId);
-assertTrue($yearlyRecurrence !== null && $yearlyRecurrence['nextDueDate'] === '2029-02-28', 'Yearly recurrence clamps leap day in a non-leap year');
+assertTrue($yearlyRecurrence !== null, 'Yearly recurrence can be loaded');
+if ($yearlyRecurrence !== null) {
+    $yearlyOccurrenceStmt = $pdo->prepare('SELECT dueDate FROM tasks WHERE idRecurrence=:series AND idTask<>:template');
+    $yearlyOccurrenceStmt->execute([':series' => $yearlyRecurrence['idRecurrence'], ':template' => $yearlyId]);
+    assertTrue($yearlyOccurrenceStmt->fetchColumn() === '2029-02-28', 'Yearly occurrence clamps leap day in a non-leap year');
+}
 
 assertTrue($repo->updateStatus($newId, $statusIds['Cancelled']), 'Moved test task to Cancelled');
 $_cancelled = $repo->findById($newId);

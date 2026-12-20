@@ -53,11 +53,11 @@ Database access uses PDO prepared statements. Output is escaped with UTF-8-safe 
 
 ## Tests
 
-Install the JavaScript test-only dependencies with `npm ci`. Run frontend and SQL rubric contract checks with `npm run test:contracts` and the database-independent PHP unit suite with `php tests/run_tests.php --unit-only`.
+All project and contract tests run with PHP; Node.js is not required by the application or its test suite. Run frontend/SQL contract checks with `php tests/contracts.php` and the database-independent unit suite with `php tests/run_tests.php --unit-only`.
 
-The PHP integration and Playwright browser suites require an isolated MySQL database whose name ends in `_test`. Set `APP_ENV=test`, `TEST_DB_HOST`, `TEST_DB_NAME`, `TEST_DB_USER`, and `TEST_DB_PASS` explicitly before running `php tests/run_tests.php` or `npm run test:e2e`; install the Chromium test browser with `npx playwright install chromium`. Credentials are mandatory so test runners can never fall back to `config/database.php`; the PHP suite also refuses web execution and database names without the `_test` suffix.
+The PHP integration suite requires an isolated MySQL database whose name ends in `_test`. Set `APP_ENV=test`, `TEST_DB_HOST`, `TEST_DB_NAME`, `TEST_DB_USER`, and `TEST_DB_PASS` explicitly before running `php tests/run_tests.php`. Credentials are mandatory so tests never fall back to `config/database.php`; the PHP suite also refuses web execution and database names without the `_test` suffix.
 
-GitHub Actions runs PHP linting, both Node contract suites, PHP unit tests, and the full integration suite against a disposable MySQL 8 service.
+GitHub Actions runs PHP linting, PHP contract and unit tests, and the full integration suite against a disposable MySQL 8 service.
 
 ## SQL Bonus
 

@@ -1,0 +1,270 @@
+<?php
+declare(strict_types=1);
+
+$root = dirname(__DIR__);
+$read = static function (string $relativePath) use ($root): string {
+    $path = $root . DIRECTORY_SEPARATOR . str_replace(['/', '\\'], DIRECTORY_SEPARATOR, $relativePath);
+    $contents = file_get_contents($path);
+    if ($contents === false) {
+        throw new RuntimeException("Unable to read {$relativePath}");
+    }
+    return $contents;
+};
+
+$tests = [];
+$tests[] = ['shared layout provides language, viewport, navigation, and cache-busted CSS', static function () use ($read): void {
+    $layout = $read('src/Layout.php');
+    foreach ([
+        '~<html lang="en">~',
+        '~name="viewport"[^>]+width=device-width~',
+        '~<nav class="nav-links" aria-label="Main navigation">~',
+        '~css/style\.css\?v=~',
+    ] as $pattern) {
+        if (preg_match($pattern, $layout) !== 1) {
+            throw new RuntimeException("Missing layout contract: {$pattern}");
+        }
+    }
+}];
+$tests[] = ['Apache rules deny private source and configuration paths', static function () use ($read): void {
+    $rules = $read('.htaccess');
+    if (preg_match('~RewriteRule \^\(\?:config\|src\|sql\|tests\)\(\?:/\|\$\) - \[F,L\]~', $rules) !== 1) {
+        throw new RuntimeException('Private project directories are not denied');
+    }
+}];
+$tests[] = ['all application pages use the shared layout', static function () use ($read): void {
+    foreach (['index.php', 'list.php', 'edit.php', 'kanban.php', 'dashboard.php', 'settings.php'] as $page) {
+        if (strpos($read($page), "require_once __DIR__ . '/src/Layout.php'") === false) {
+            throw new RuntimeException("{$page} does not use the shared layout");
+        }
+    }
+}];
+$tests[] = ['every POST form contains one CSRF token and its handler verifies it', static function () use ($read): void {
+    $postForms = 0;
+    foreach (['index.php', 'list.php', 'edit.php', 'kanban.php', 'dashboard.php', 'settings.php'] as $page) {
+        $source = $read($page);
+        preg_match_all('~<form\b[^>]*>.*?</form>~is', $source, $matches);
+        foreach ($matches[0] as $form) {
+            preg_match('~\bmethod\s*=\s*["\']([^"\']+)["\']~i', $form, $methodMatch);
+            if (strtolower($methodMatch[1] ?? 'get') !== 'post') {
+                continue;
+            }
+            $postForms++;
+            preg_match_all('~name=["\']_csrf["\']~i', $form, $tokens);
+            if (count($tokens[0]) !== 1) {
+                throw new RuntimeException("{$page} POST form must contain exactly one CSRF token");
+            }
+        }
+        if (preg_match('~\bmethod\s*=\s*["\']post["\']~i', $source) === 1
+            && strpos($source, 'Session::verifyCsrf()') === false) {
+            throw new RuntimeException("{$page} POST handler does not verify CSRF");
+        }
+    }
+    if ($postForms < 10) {
+        throw new RuntimeException('Expected coverage across task and lookup forms');
+    }
+}];
+$tests[] = ['list view safely defaults when the optional view parameter is absent', static function () use ($read): void {
+    $source = $read('list.php');
+    if (preg_match('~\$requestedView\s*=\s*\(string\)\s*\(\$activeFilters\[\'view\'\]\s*\?\?\s*\'active\'\)~', $source) !== 1
+        || preg_match('~\(string\)\s*\$activeFilters\[\'view\'\]~', $source) === 1) {
+        throw new RuntimeException('Optional list view is not read safely');
+    }
+}];
+$tests[] = ['restoring archived or trashed tasks redirects to active tasks', static function () use ($read): void {
+    if (substr_count($read('list.php'), "\$redirect = 'list.php?view=active';") !== 2) {
+        throw new RuntimeException('Both restore actions must redirect to active tasks');
+    }
+}];
+$tests[] = ['dashboard charts have accessible labels and safe inline JSON encoding', static function () use ($read): void {
+    $source = $read('dashboard.php');
+    preg_match_all('~<canvas\b[^>]*role="img"[^>]*aria-label=~i', $source, $canvases);
+    if (count($canvases[0]) !== 5
+        || preg_match('~JSON_HEX_TAG\s*\|\s*JSON_HEX_AMP\s*\|\s*JSON_HEX_APOS\s*\|\s*JSON_HEX_QUOT~', $source) !== 1) {
+        throw new RuntimeException('Dashboard chart accessibility or JSON encoding contract failed');
+    }
+}];
+$tests[] = ['Kanban quick filter is accessible and targets task cards', static function () use ($read): void {
+    $kanban = $read('kanban.php');
+    $css = $read('css/style.css');
+    if (preg_match('~id="kanbanQuickFilter"[^>]+aria-label="Filter Kanban tasks"~', $kanban) !== 1
+        || preg_match('~[\'"]\.js-kanban-card[\'"]~', $kanban) !== 1
+        || preg_match('~\.kanban-column\s*\{~', $css) !== 1
+        || preg_match('~\.kanban-progress-value\s*\{~', $css) !== 1) {
+        throw new RuntimeException('Kanban quick-filter contract failed');
+    }
+}];
+$tests[] = ['styles preserve the original dark theme, responsive layout, and print mode', static function () use ($read): void {
+    $css = $read('css/style.css');
+    foreach ([
+        '~font-family:\s*\'Poppins\',\s*sans-serif~',
+        '~background-color:\s*var\(--bg\)~',
+        '~repeating-linear-gradient~',
+        '~--primary:\s*#d287af~i',
+        '~--accent:\s*#ff8b8b~i',
+        '~@media\s*\(max-width:\s*600px\)~',
+        '~@media\s+print~',
+        '~\.task-progress-value\s*\{~',
+    ] as $pattern) {
+        if (preg_match($pattern, $css) !== 1) {
+            throw new RuntimeException("Missing style contract: {$pattern}");
+        }
+    }
+}];
+$tests[] = ['task templates do not reintroduce light inline progress or column colors', static function () use ($read): void {
+    foreach (['list.php', 'kanban.php'] as $page) {
+        if (preg_match('~#(?:f8fafc|e5e7eb|2563eb)\b~i', $read($page)) === 1) {
+            throw new RuntimeException("{$page} contains a light-theme inline color");
+        }
+    }
+}];
+$tests[] = ['dashboard filters are server-submitted GET controls', static function () use ($read): void {
+    $source = $read('dashboard.php');
+    if (preg_match('~<form method="get" action="dashboard\.php" class="filter-bar dashboard-filter">~', $source) !== 1) {
+        throw new RuntimeException('Dashboard filter form must submit with GET');
+    }
+    foreach (['date_from', 'date_to', 'category', 'status', 'priority', 'tag'] as $name) {
+        if (strpos($source, 'name="' . $name . '"') === false) {
+            throw new RuntimeException("Dashboard is missing {$name} filter");
+        }
+    }
+}];
+$tests[] = ['task and lookup filters have accessible labels and keyboard focus styling', static function () use ($read): void {
+    $list = $read('list.php');
+    $settings = $read('settings.php');
+    if (strpos($list, 'name="search" aria-label="Search task titles or notes"') === false) {
+        throw new RuntimeException('Task search input is missing its accessible label');
+    }
+    foreach (['category', 'priority', 'status', 'tag', 'sort'] as $name) {
+        if (preg_match('~name="' . $name . '" aria-label=~', $list) !== 1) {
+            throw new RuntimeException("List {$name} filter is missing its accessible label");
+        }
+    }
+    foreach (['New category name', 'Category name', 'New tag name', 'Tag name'] as $label) {
+        if (strpos($settings, 'aria-label="' . $label . '"') === false) {
+            throw new RuntimeException("Settings input is missing the {$label} label");
+        }
+    }
+    if (preg_match('~:focus-visible\s*\{~', $read('css/style.css')) !== 1
+        || preg_match('~prefers-reduced-motion:\s*reduce~', $read('css/style.css')) !== 1) {
+        throw new RuntimeException('Keyboard focus or reduced-motion styles are missing');
+    }
+}];
+$tests[] = ['tag edit and delete buttons submit distinct actions', static function () use ($read): void {
+    $settings = $read('settings.php');
+    if (preg_match('~<button[^>]+name="action" value="update_tag"~', $settings) !== 1
+        || preg_match('~<button[^>]+name="action" value="delete_tag"~', $settings) !== 1
+        || preg_match('~<input type="hidden" name="action" value="update_tag">~', $settings) === 1) {
+        throw new RuntimeException('Tag update and delete actions are ambiguous');
+    }
+}];
+$tests[] = ['fresh schema creates normalized lookup, task, and relation tables', static function () use ($read): void {
+    $schema = $read('sql/schema.sql');
+    foreach (['categories', 'priorities', 'statuses', 'tasks', 'tags', 'tasks_tags', 'task_dependencies', 'task_recurrences'] as $table) {
+        if (preg_match('~CREATE TABLE IF NOT EXISTS ' . preg_quote($table, '~') . '\s*\(~i', $schema) !== 1) {
+            throw new RuntimeException("Schema is missing {$table}");
+        }
+    }
+    foreach ([
+        '~PRIMARY KEY\s*\(idTask,\s*idTag\)~i',
+        '~FOREIGN KEY \(idCategory\) REFERENCES categories~i',
+        '~FOREIGN KEY \(idPriority\) REFERENCES priorities~i',
+        '~FOREIGN KEY \(idStatus\)\s+REFERENCES statuses~i',
+        '~FOREIGN KEY \(idTag\)\s+REFERENCES tags~i',
+    ] as $pattern) {
+        if (preg_match($pattern, $schema) !== 1) {
+            throw new RuntimeException("Schema relationship contract failed: {$pattern}");
+        }
+    }
+}];
+$tests[] = ['schema import does not select/create a database or drop user data', static function () use ($read): void {
+    if (preg_match('~^\s*USE\b|^\s*CREATE\s+DATABASE\b|^\s*DROP\s+(?:TABLE|DATABASE)\b~im', $read('sql/schema.sql')) === 1) {
+        throw new RuntimeException('Fresh schema contains a destructive or database-selecting statement');
+    }
+}];
+$tests[] = ['migrations are repeatable and record their schema versions', static function () use ($read): void {
+    $migrationV2 = $read('sql/migration_v2.sql');
+    $migrationV3 = $read('sql/migration_v3.sql');
+    if (preg_match('~information_schema\.COLUMNS~i', $migrationV2) !== 1
+        || preg_match('~INSERT IGNORE INTO schema_migrations\s*\(version\)\s*VALUES\s*\(\'2\'\)~i', $migrationV2) !== 1
+        || preg_match('~information_schema\.STATISTICS~i', $migrationV3) !== 1
+        || preg_match('~INSERT IGNORE INTO schema_migrations\s*\(version\)\s*VALUES\s*\(\'3\'\)~i', $migrationV3) !== 1) {
+        throw new RuntimeException('Migration version/idempotence markers are missing');
+    }
+    foreach ([$migrationV2, $migrationV3] as $migration) {
+        if (preg_match('~^\s*DROP\s+(?:TABLE|DATABASE)\b~im', $migration) === 1) {
+            throw new RuntimeException('Migration contains a destructive DROP statement');
+        }
+    }
+}];
+$tests[] = ['task schema includes progress, analytics, dependency, and recurrence constraints', static function () use ($read): void {
+    $schema = $read('sql/schema.sql');
+    foreach ([
+        '~CHECK \(progress BETWEEN 0 AND 100\)~i',
+        '~completedAt TIMESTAMP NULL~i',
+        '~UNIQUE KEY uq_recurrence_occurrence \(idRecurrence, dueDate\)~i',
+        '~PRIMARY KEY \(idTask, dependsOnTask\)~i',
+        '~FOREIGN KEY \(parentTaskId\) REFERENCES tasks~i',
+    ] as $pattern) {
+        if (preg_match($pattern, $schema) !== 1) {
+            throw new RuntimeException("Task schema contract failed: {$pattern}");
+        }
+    }
+}];
+$tests[] = ['bonus SQL demonstrates required joins, aggregation, ordering, and NULL predicates', static function () use ($read): void {
+    $queries = $read('sql/bonus_queries.sql');
+    foreach (['JOIN', 'LEFT JOIN', 'RIGHT JOIN', 'WHERE', 'GROUP BY', 'HAVING', 'ORDER BY', 'IS NULL', 'IS NOT NULL'] as $keyword) {
+        if (preg_match('~\b' . preg_quote($keyword, '~') . '\b~i', $queries) !== 1) {
+            throw new RuntimeException("Bonus SQL is missing {$keyword}");
+        }
+    }
+}];
+$tests[] = ['CI runs PHP and MySQL checks without Node tooling', static function () use ($read): void {
+    $workflow = $read('.github/workflows/tests.yml');
+    foreach (['image: mysql:8.0', 'TEST_DB_NAME: todolist_php_test', 'sql/schema.sql', 'sql/migration_v2.sql', 'sql/migration_v3.sql', 'php tests/contracts.php', 'php tests/run_tests.php --unit-only', 'php tests/run_tests.php'] as $required) {
+        if (strpos($workflow, $required) === false) {
+            throw new RuntimeException("CI workflow is missing {$required}");
+        }
+    }
+    if (preg_match('~\b(?:node|npm|npx|playwright)\b~i', $workflow) === 1) {
+        throw new RuntimeException('CI workflow should not require Node or Playwright');
+    }
+}];
+$tests[] = ['integration runner refuses to reuse application database credentials', static function () use ($root): void {
+    $environment = getenv();
+    if (!is_array($environment)) {
+        $environment = [];
+    }
+    $environment['APP_ENV'] = 'test';
+    $environment['TEST_DB_NAME'] = 'todolist_php_test';
+    unset($environment['TEST_DB_HOST'], $environment['TEST_DB_USER'], $environment['TEST_DB_PASS']);
+    $descriptors = [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']];
+    $process = proc_open([PHP_BINARY, $root . DIRECTORY_SEPARATOR . 'tests' . DIRECTORY_SEPARATOR . 'run_tests.php'], $descriptors, $pipes, $root, $environment);
+    if (!is_resource($process)) {
+        throw new RuntimeException('Unable to launch the isolated integration-runner check');
+    }
+    fclose($pipes[0]);
+    $stdout = stream_get_contents($pipes[1]);
+    $stderr = stream_get_contents($pipes[2]);
+    fclose($pipes[1]);
+    fclose($pipes[2]);
+    $exitCode = proc_close($process);
+    if ($exitCode !== 2 || !str_contains((string) $stderr, 'explicit TEST_DB_HOST')) {
+        throw new RuntimeException("Integration runner did not fail closed: {$stdout} {$stderr}");
+    }
+}];
+
+$passed = 0;
+$failed = 0;
+foreach ($tests as [$name, $run]) {
+    try {
+        $run();
+        $passed++;
+        echo "[PASS] {$name}\n";
+    } catch (Throwable $error) {
+        $failed++;
+        echo "[FAIL] {$name}: {$error->getMessage()}\n";
+    }
+}
+
+echo "\n=== Summary: {$passed} passed, {$failed} failed ===\n";
+exit($failed === 0 ? 0 : 1);

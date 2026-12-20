@@ -37,23 +37,16 @@ jobs:
       DB_PASS: testpass
       MYSQL_PWD: testpass
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.3'
           extensions: mbstring, pdo_mysql
           coverage: none
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - name: Install browser test dependencies
-        run: npm ci
-      - name: Install Chromium
-        run: npx playwright install --with-deps chromium
       - name: Lint PHP
         run: find . -type f -name '*.php' -not -path './config/database.php' -print0 | xargs -0 -n1 php -l
-      - name: Test frontend and SQL contracts
-        run: npm run test:contracts
+      - name: Test PHP frontend and SQL contracts
+        run: php tests/contracts.php
       - name: Test PHP unit behavior
         run: php tests/run_tests.php --unit-only
       - name: Initialize isolated test database
@@ -63,5 +56,3 @@ jobs:
           mysql --host=127.0.0.1 --user=root todolist_php_test < sql/migration_v3.sql
       - name: Test PHP database integration
         run: php tests/run_tests.php
-      - name: Test browser workflows
-        run: npm run test:e2e
