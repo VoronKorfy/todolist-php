@@ -5,6 +5,7 @@ require_once __DIR__ . '/Session.php';
 
 function renderHeader(string $pageTitle, string $activeNav, array $dueNotifications = []): void
 {
+    date_default_timezone_set('Asia/Baku');
     $navItems = [
         'index.php'     => 'New Task',
         'list.php'      => 'Task List',
@@ -82,6 +83,12 @@ $(function () {
             $('#idStatus option').filter(function () {
                 return $(this).text().trim() === 'Completed';
             }).prop('selected', true);
+        }
+    });
+    $('#idStatus').on('change', function () {
+        const selectedName = $(this).find('option:selected').text().trim();
+        if (selectedName === 'Completed' && $('#progressRange').length) {
+            $('#progressRange').val(100).trigger('input');
         }
     });
 });

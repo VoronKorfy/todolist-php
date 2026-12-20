@@ -14,6 +14,11 @@ $lookupRepo = new LookupRepository($pdo);
 $taskRepo = new TaskRepository($pdo);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (!Session::verifyCsrf()) {
+        Session::setFlash('error', 'Invalid or expired form session.');
+        header('Location: kanban.php');
+        exit;
+    }
     $idTask   = (int) ($_POST['idTask'] ?? 0);
     $idStatus = (int) ($_POST['idStatus'] ?? 0);
     if ($idTask > 0 && $idStatus > 0 && $taskRepo->updateStatus($idTask, $idStatus)) {
@@ -86,6 +91,7 @@ renderHeader('Kanban Board', 'kanban.php', $dueAlerts);
 
                                     <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem;">
                                         <form method="post" action="kanban.php" style="flex:1;">
+                                            <input type="hidden" name="_csrf" value="<?= e(Session::csrfToken()) ?>">
                                             <input type="hidden" name="idTask" value="<?= $task->getIdTask() ?>">
                                             <select name="idStatus" onchange="this.form.submit()" style="width:100%; font-size:0.85rem;">
                                                 <?php foreach ($statuses as $opt): ?>

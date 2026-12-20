@@ -20,6 +20,7 @@ $tasks = $taskRepo->findAll([
     'no_deadline'   => !empty($filters['no_deadline']),
     'archived_only' => ($filters['view'] ?? '') === 'archived',
     'sort'          => $filters['sort'] ?? 'priority_desc',
+    'overdue'       => !empty($filters['overdue']),
 ]);
 
 $filename = 'tasks_export_' . date('Y-m-d_His') . '.csv';
@@ -39,6 +40,7 @@ fputcsv($output, [
     'Status',
     'Due Date',
     'Tags',
+    'Progress',
     'Archived',
     'Created At',
     'Updated At',
@@ -55,6 +57,7 @@ foreach ($tasks as $task) {
         $task->getStatusName(),
         $task->getDueDate() ?? 'No deadline',
         implode(', ', $tagNames),
+        $task->getProgress() . '%',
         $task->isArchived() ? 'Yes' : 'No',
         $task->getCreatedAt() ?? '',
         $task->getUpdatedAt() ?? '',

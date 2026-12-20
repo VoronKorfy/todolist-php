@@ -18,7 +18,8 @@ class Task
         private array $tags = [],
         private bool $isArchived = false,
         private ?string $createdAt = null,
-        private ?string $updatedAt = null
+        private ?string $updatedAt = null,
+        private int $progress = 0
     ) {}
 
     public function getIdTask(): ?int { return $this->idTask; }
@@ -36,12 +37,15 @@ class Task
     public function isArchived(): bool { return $this->isArchived; }
     public function getCreatedAt(): ?string { return $this->createdAt; }
     public function getUpdatedAt(): ?string { return $this->updatedAt; }
+    public function getProgress(): int { return $this->progress; }
 
     public function isOverdue(): bool
     {
         if ($this->dueDate === null || in_array($this->statusName, ['Completed', 'Cancelled'], true)) {
             return false;
         }
-        return $this->dueDate < date('Y-m-d');
+        $timezone = new DateTimeZone('Asia/Baku');
+        $today = (new DateTimeImmutable('today', $timezone))->format('Y-m-d');
+        return $this->dueDate < $today;
     }
 }

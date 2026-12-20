@@ -49,4 +49,81 @@ class LookupRepository
             $stmt->fetchAll()
         );
     }
+
+    public function createCategory(string $name): bool
+    {
+        $clean = trim($name);
+        if ($clean === '' || mb_strlen($clean) > 50) {
+            return false;
+        }
+
+        $check = $this->pdo->prepare("SELECT 1 FROM categories WHERE LOWER(categoryName) = LOWER(:name) LIMIT 1");
+        $check->execute([':name' => $clean]);
+        if ($check->fetchColumn()) {
+            return false;
+        }
+
+        $stmt = $this->pdo->prepare("INSERT INTO categories (categoryName) VALUES (:name)");
+        return $stmt->execute([':name' => $clean]);
+    }
+
+    public function createTag(string $name): bool
+    {
+        $clean = ltrim(trim($name), '#');
+        if ($clean === '' || mb_strlen($clean) > 50) {
+            return false;
+        }
+
+        $check = $this->pdo->prepare("SELECT 1 FROM tags WHERE LOWER(tagName) = LOWER(:name) LIMIT 1");
+        $check->execute([':name' => $clean]);
+        if ($check->fetchColumn()) {
+            return false;
+        }
+
+        $stmt = $this->pdo->prepare("INSERT INTO tags (tagName) VALUES (:name)");
+        return $stmt->execute([':name' => $clean]);
+    }
+
+    public function updateCategory(int $id, string $name): bool
+    {
+        $clean = trim($name);
+        if ($id < 1 || $clean === '' || mb_strlen($clean) > 50) return false;
+        $check = $this->pdo->prepare("SELECT 1 FROM categories WHERE LOWER(categoryName)=LOWER(:name) AND idCategory<>:id LIMIT 1");
+        $check->execute([':name' => $clean, ':id' => $id]);
+        if ($check->fetchColumn()) return false;
+        $stmt = $this->pdo->prepare("UPDATE categories SET categoryName=:name WHERE idCategory=:id");
+        $stmt->execute([':name' => $clean, ':id' => $id]);
+        return $stmt->rowCount() >= 0;
+    }
+
+    public function deleteCategory(int $id): bool
+    {
+        if ($id < 1) return false;
+        $inUse = $this->pdo->prepare("SELECT 1 FROM tasks WHERE idCategory=:id LIMIT 1");
+        $inUse->execute([':id' => $id]);
+        if ($inUse->fetchColumn()) return false;
+        $stmt = $this->pdo->prepare("DELETE FROM categories WHERE idCategory=:id");
+        $stmt->execute([':id' => $id]);
+        return $stmt->rowCount() > 0;
+    }
+
+    public function updateTag(int $id, string $name): bool
+    {
+        $clean = ltrim(trim($name), '#');
+        if ($id < 1 || $clean === '' || mb_strlen($clean) > 50) return false;
+        $check = $this->pdo->prepare("SELECT 1 FROM tags WHERE LOWER(tagName)=LOWER(:name) AND idTag<>:id LIMIT 1");
+        $check->execute([':name' => $clean, ':id' => $id]);
+        if ($check->fetchColumn()) return false;
+        $stmt = $this->pdo->prepare("UPDATE tags SET tagName=:name WHERE idTag=:id");
+        $stmt->execute([':name' => $clean, ':id' => $id]);
+        return $stmt->rowCount() >= 0;
+    }
+
+    public function deleteTag(int $id): bool
+    {
+        if ($id < 1) return false;
+        $stmt = $this->pdo->prepare("DELETE FROM tags WHERE idTag=:id");
+        $stmt->execute([':id' => $id]);
+        return $stmt->rowCount() > 0;
+    }
 }

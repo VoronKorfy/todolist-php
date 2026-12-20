@@ -6,8 +6,31 @@ class Session
     public static function start(): void
     {
         if (session_status() === PHP_SESSION_NONE) {
+            ini_set('session.cookie_httponly', '1');
+            ini_set('session.cookie_samesite', 'Lax');
+            ini_set('session.use_strict_mode', '1');
+            if ((!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || ($_SERVER['SERVER_PORT'] ?? '') === '443') {
+                ini_set('session.cookie_secure', '1');
+            }
             session_start();
         }
+    }
+
+    public static function csrfToken(): string
+    {
+        self::start();
+        if (!isset($_SESSION['_csrf_token'])) {
+            $_SESSION['_csrf_token'] = bin2hex(random_bytes(32));
+        }
+        return $_SESSION['_csrf_token'];
+    }
+
+    public static function verifyCsrf(): bool
+    {
+        self::start();
+        $token = (string) ($_POST['_csrf'] ?? '');
+        return $token !== '' && isset($_SESSION['_csrf_token'])
+            && hash_equals($_SESSION['_csrf_token'], $token);
     }
 
     public static function setFlash(string $type, string $message): void

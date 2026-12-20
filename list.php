@@ -14,6 +14,11 @@ $lookupRepo = new LookupRepository($pdo);
 $taskRepo = new TaskRepository($pdo);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (!Session::verifyCsrf()) {
+        Session::setFlash('error', 'Invalid or expired form session.');
+        header('Location: list.php');
+        exit;
+    }
     $action = (string) ($_POST['action'] ?? '');
     $idTask = (int) ($_POST['idTask'] ?? 0);
 
@@ -63,8 +68,11 @@ $tagId       = !empty($activeFilters['tag']) ? (int) $activeFilters['tag'] : nul
 $search      = trim((string) ($activeFilters['search'] ?? ''));
 $noDeadline  = !empty($activeFilters['no_deadline']);
 $sort        = (string) ($activeFilters['sort'] ?? 'priority_desc');
+$overdue     = !empty($activeFilters['overdue']);
+$page        = max(1, (int) ($activeFilters['page'] ?? 1));
+$pageSize    = 15;
 
-$tasks = $taskRepo->findAll([
+$taskFilters = [
     'status'        => $statusId,
     'priority'      => $priorityId,
     'category'      => $categoryId,
@@ -73,7 +81,12 @@ $tasks = $taskRepo->findAll([
     'no_deadline'   => $noDeadline,
     'archived_only' => $view === 'archived',
     'sort'          => $sort,
-]);
+    'overdue'       => $overdue,
+];
+$totalTasks = $taskRepo->countAll($taskFilters);
+$totalPages = max(1, (int) ceil($totalTasks / $pageSize));
+$page = min($page, $totalPages);
+$tasks = $taskRepo->findAll($taskFilters + ['limit' => $pageSize, 'offset' => ($page - 1) * $pageSize]);
 
 $categories = $lookupRepo->getAllCategories();
 $priorities = $lookupRepo->getAllPriorities();
@@ -91,6 +104,7 @@ $exportQuery = http_build_query([
     'search'      => $search,
     'no_deadline' => $noDeadline ? '1' : '',
     'sort'        => $sort,
+    'overdue'     => $overdue ? '1' : '',
 ]);
 
 renderHeader('Task List', 'list.php', $dueAlerts);
@@ -101,11 +115,19 @@ renderHeader('Task List', 'list.php', $dueAlerts);
             <?= e($flash['message']) ?>
         </div>
     <?php endif; ?>
+    <?php if ($totalPages > 1): ?>
+        <nav class="pagination" aria-label="Task list pages">
+            <?php for ($p = 1; $p <= $totalPages; $p++): ?>
+                <?php $query = $activeFilters; $query['page'] = $p; ?>
+                <a class="btn btn-sm <?= $p === $page ? 'btn-primary' : 'btn-secondary' ?>" href="list.php?<?= e(http_build_query($query)) ?>"><?= $p ?></a>
+            <?php endfor; ?>
+        </nav>
+    <?php endif; ?>
 
     <section class="card">
         <div class="section-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem; margin-bottom:1rem;">
             <div>
-                <h1><?= $view === 'archived' ? 'Archived Tasks' : 'Active Tasks' ?> (<?= count($tasks) ?>)</h1>
+                <h1><?= $view === 'archived' ? 'Archived Tasks' : 'Active Tasks' ?> (<?= $totalTasks ?>)</h1>
             </div>
             <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
                 <a href="list.php?view=active" class="btn <?= $view === 'active' ? 'btn-primary' : 'btn-secondary' ?>">Active</a>
@@ -169,6 +191,10 @@ renderHeader('Task List', 'list.php', $dueAlerts);
                 <input type="checkbox" name="no_deadline" value="1" <?= $noDeadline ? 'checked' : '' ?>>
                 <span>No deadline only</span>
             </label>
+            <label class="checkbox-pill">
+                <input type="checkbox" name="overdue" value="1" <?= $overdue ? 'checked' : '' ?>>
+                <span>Overdue only</span>
+            </label>
 
             <button type="submit" class="btn btn-primary">Filter</button>
             <a href="list.php?reset=1" class="btn btn-secondary">Reset</a>
@@ -214,6 +240,7 @@ renderHeader('Task List', 'list.php', $dueAlerts);
                                 </td>
                                 <td>
                                     <form method="post" action="list.php" class="inline-form">
+                                        <input type="hidden" name="_csrf" value="<?= e(Session::csrfToken()) ?>">
                                         <input type="hidden" name="action" value="update_status">
                                         <input type="hidden" name="idTask" value="<?= $task->getIdTask() ?>">
                                         <select name="idStatus" onchange="this.form.submit()" aria-label="Status">
@@ -250,6 +277,8 @@ renderHeader('Task List', 'list.php', $dueAlerts);
 
                                     <?php if (!$task->isArchived()): ?>
                                         <form method="post" action="list.php" style="display:inline;">
+                                            <input type="hidden" name="_csrf" value="<?= e(Session::csrfToken()) ?>">
+                                            <input type="hidden" name="_csrf" value="<?= e(Session::csrfToken()) ?>">
                                             <input type="hidden" name="action" value="archive">
                                             <input type="hidden" name="idTask" value="<?= $task->getIdTask() ?>">
                                             <button type="submit" class="btn btn-sm btn-secondary">Archive</button>
@@ -263,6 +292,7 @@ renderHeader('Task List', 'list.php', $dueAlerts);
                                     <?php endif; ?>
 
                                     <form method="post" action="list.php" style="display:inline;" onsubmit="return confirm('Delete this task permanently?');">
+                                        <input type="hidden" name="_csrf" value="<?= e(Session::csrfToken()) ?>">
                                         <input type="hidden" name="action" value="delete">
                                         <input type="hidden" name="idTask" value="<?= $task->getIdTask() ?>">
                                         <button type="submit" class="btn btn-sm btn-danger">Delete</button>

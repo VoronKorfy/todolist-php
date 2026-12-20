@@ -30,10 +30,16 @@ $idStatus    = 1;
 $selectedTagIds = [];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (!Session::verifyCsrf()) {
+        Session::setFlash('error', 'Invalid or expired form session.');
+        header('Location: index.php');
+        exit;
+    }
     $titleTask   = trim((string) ($_POST['titleTask'] ?? ''));
     $description = trim((string) ($_POST['description'] ?? ''));
     $dueDate     = trim((string) ($_POST['dueDate'] ?? ''));
-    $progress    = max(0, min(100, (int) ($_POST['progress'] ?? 0)));
+    $progressRaw = filter_var($_POST['progress'] ?? 0, FILTER_VALIDATE_INT);
+    $progress    = $progressRaw === false ? -1 : $progressRaw;
     $idCategory  = (int) ($_POST['idCategory'] ?? 1);
     $idPriority  = (int) ($_POST['idPriority'] ?? 1);
     $idStatus    = (int) ($_POST['idStatus'] ?? 1);
@@ -47,6 +53,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($dueDate !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $dueDate)) {
         $errors[] = 'Invalid due date format.';
+    } elseif ($dueDate !== '' && !checkdate((int) substr($dueDate, 5, 2), (int) substr($dueDate, 8, 2), (int) substr($dueDate, 0, 4))) {
+        $errors[] = 'Invalid due date.';
+    }
+
+    if (strlen($description) > 500) {
+        $errors[] = 'Description cannot exceed 500 characters.';
+    }
+    if ($progress < 0 || $progress > 100) {
+        $errors[] = 'Progress must be between 0 and 100.';
+    }
+    if (!array_filter($categories, static fn(Category $c): bool => $c->getIdCategory() === $idCategory)) {
+        $errors[] = 'Invalid category.';
+    }
+    if (!array_filter($priorities, static fn(Priority $p): bool => $p->getIdPriority() === $idPriority)) {
+        $errors[] = 'Invalid priority.';
+    }
+    if (!array_filter($statuses, static fn(Status $s): bool => $s->getIdStatus() === $idStatus)) {
+        $errors[] = 'Invalid status.';
+    }
+    $validTagIds = array_map(static fn(Tag $tag): int => $tag->getIdTag(), $tags);
+    foreach ($selectedTagIds as $tagId) {
+        if (!in_array($tagId, $validTagIds, true)) {
+            $errors[] = 'Invalid tag selection.';
+            break;
+        }
     }
 
     if ($errors === []) {
@@ -84,6 +115,7 @@ renderHeader('New Task', 'index.php', $dueAlerts);
         <?php endif; ?>
 
         <form method="post" action="index.php" class="form-grid">
+            <input type="hidden" name="_csrf" value="<?= e(Session::csrfToken()) ?>">
             <div class="form-group full-width">
                 <label for="titleTask">Task Title *</label>
                 <input type="text" id="titleTask" name="titleTask" maxlength="100" required

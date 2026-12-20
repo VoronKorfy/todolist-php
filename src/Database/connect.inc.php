@@ -25,6 +25,7 @@ class Database
 
             try {
                 self::$connection = new PDO($dsn, $config['username'], $config['password'], $options);
+                self::$connection->exec("SET time_zone = '+04:00'");
             } catch (PDOException $e) {
                 die('Database connection error: ' . htmlspecialchars($e->getMessage()));
             }
