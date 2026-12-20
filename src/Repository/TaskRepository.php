@@ -881,7 +881,7 @@ class TaskRepository
         }
         $extra = $conditions === [] ? '' : ' AND ' . implode(' AND ', $conditions);
         $stmt = $this->pdo->prepare("
-            SELECT tg.tagName, COUNT(DISTINCT tt.idTask) AS totalTasks
+            SELECT tg.tagName, COUNT(DISTINCT t.idTask) AS totalTasks
             FROM tags tg
             LEFT JOIN tasks_tags tt ON tt.idTag = tg.idTag
             LEFT JOIN tasks t ON t.idTask = tt.idTask AND t.isArchived = 0 AND t.deletedAt IS NULL" . $extra . "

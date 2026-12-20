@@ -173,7 +173,7 @@ foreach (['Pending', 'Completed', 'Cancelled'] as $requiredStatus) {
 }
 
 // Remove stale test data left by interrupted runs.
-$stale = $pdo->prepare("DELETE FROM tasks WHERE titleTask IN ('__AUTO_TEST_TASK__','__AUTO_TEST_SUBTASK__','__AUTO_TEST_DEPENDENCY__','__AUTO_OVERDUE_TEST__','__AUTO_SOON_TEST__','__AUTO_MONTHLY_TEST__','__AUTO_YEARLY_TEST__','__AUTO_LOOKUP_TEST__')");
+$stale = $pdo->prepare("DELETE FROM tasks WHERE titleTask IN ('__AUTO_TEST_TASK__','__AUTO_TEST_SUBTASK__','__AUTO_TEST_DEPENDENCY__','__AUTO_OVERDUE_TEST__','__AUTO_SOON_TEST__','__AUTO_MONTHLY_TEST__','__AUTO_YEARLY_TEST__','__AUTO_LOOKUP_TEST__','__AUTO_TAG_ARCHIVE_TEST__')");
 $stale->execute();
 $pdo->exec('DELETE FROM task_recurrences WHERE NOT EXISTS (SELECT 1 FROM tasks WHERE tasks.idRecurrence=task_recurrences.idRecurrence)');
 $pdo->exec("DELETE FROM categories WHERE categoryName LIKE '__AUTO_TEST_CATEGORY_%' AND idCategory NOT IN (SELECT idCategory FROM tasks)");
@@ -221,6 +221,37 @@ $farFuture = $today->modify('+10 years')->format('Y-m-d');
 // Create a test task with its many-to-many tags.
 $newId = $repo->createTask('__AUTO_TEST_TASK__', 'Unit test note', $testDueDate, $categoryId, $priorityId, $statusIds['Pending'], $tagIds);
 assertTrue($newId > 0, "Created test task with ID={$newId}");
+$distributionTagStmt = $pdo->prepare('SELECT tagName FROM tags WHERE idTag=:idTag');
+$distributionTagStmt->execute([':idTag' => $tagIds[1]]);
+$distributionTagName = (string) $distributionTagStmt->fetchColumn();
+$activeTagCount = static function () use ($repo, $distributionTagName): int {
+    foreach ($repo->getTagDistribution() as $row) {
+        if ($row['tagName'] === $distributionTagName) {
+            return (int) $row['totalTasks'];
+        }
+    }
+    return 0;
+};
+$baselineTagCount = $activeTagCount();
+$taggedArchiveTestId = $repo->createTask(
+    '__AUTO_TAG_ARCHIVE_TEST__',
+    null,
+    null,
+    $categoryId,
+    $priorityId,
+    $statusIds['Pending'],
+    [$tagIds[1]]
+);
+assertTrue($activeTagCount() === $baselineTagCount + 1, 'Active tagged task increments dashboard tag distribution');
+assertTrue($repo->archive($taggedArchiveTestId), 'Tagged task can be archived for distribution test');
+assertTrue($activeTagCount() === $baselineTagCount, 'Dashboard tag distribution excludes archived tasks');
+assertTrue($repo->restore($taggedArchiveTestId), 'Tagged distribution task can be restored');
+assertTrue($repo->softDelete($taggedArchiveTestId), 'Tagged task can be moved to Trash for distribution test');
+assertTrue($activeTagCount() === $baselineTagCount, 'Dashboard tag distribution excludes trashed tasks');
+assertTrue($repo->restoreDeleted($taggedArchiveTestId), 'Tagged distribution task can be restored from Trash');
+assertTrue($repo->softDelete($taggedArchiveTestId), 'Tagged distribution task can be returned to Trash');
+assertTrue($repo->permanentlyDeleteTask($taggedArchiveTestId), 'Tagged distribution task can be permanently deleted');
+assertTrue($activeTagCount() === $baselineTagCount, 'Permanent deletion leaves dashboard tag distribution unchanged');
 $lookupTaskId = $repo->createTask('__AUTO_LOOKUP_TEST__', null, null, $testCategoryId, $priorityId, $statusIds['Pending'], [$testTagId]);
 assertTrue($lookupTaskId > 0, 'Created task for lookup deletion checks');
 assertTrue(!$lookupRepo->deleteCategory($testCategoryId), 'Category in use cannot be deleted');

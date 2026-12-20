@@ -83,6 +83,12 @@ $tests[] = ['dashboard charts have accessible labels and safe inline JSON encodi
         throw new RuntimeException('Dashboard chart accessibility or JSON encoding contract failed');
     }
 }];
+$tests[] = ['dashboard tag distribution counts filtered active task rows', static function () use ($read): void {
+    $source = $read('src/Repository/TaskRepository.php');
+    if (preg_match('~COUNT\(DISTINCT t\.idTask\)\s+AS totalTasks~', $source) !== 1) {
+        throw new RuntimeException('Tag distribution must count only tasks surviving its active-task join');
+    }
+}];
 $tests[] = ['Kanban filtering is an accessible GET form handled by PHP', static function () use ($read): void {
     $kanban = $read('kanban.php');
     $css = $read('css/style.css');
