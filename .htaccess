@@ -8,8 +8,14 @@ ServerSignature Off
     Header always set Referrer-Policy "strict-origin-when-cross-origin"
 </IfModule>
 
+<FilesMatch "^(?:\.env(?:\..*)?|README\.md|.*\.zip|.*\.ps1|composer\.(?:json|lock)|phpunit\.xml(?:\.dist)?)$">
+    Require all denied
+</FilesMatch>
+
 <IfModule mod_rewrite.c>
     RewriteEngine On
+    RewriteRule ^(?:config|src|sql|tests)(?:/|$) - [F,L]
+    RewriteRule (^|/)\.(?!well-known/) - [F,L]
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteCond %{REQUEST_FILENAME} !-d
     RewriteRule ^(.*)$ index.php [L]

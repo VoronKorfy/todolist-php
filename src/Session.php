@@ -5,6 +5,7 @@ class Session
 {
     public static function start(): void
     {
+        self::enforceOptionalAccessGate();
         if (session_status() === PHP_SESSION_NONE) {
             ini_set('session.cookie_httponly', '1');
             ini_set('session.cookie_samesite', 'Lax');
@@ -14,6 +15,30 @@ class Session
             }
             session_start();
         }
+    }
+
+    private static function enforceOptionalAccessGate(): void
+    {
+        $expectedPassword = getenv('APP_ACCESS_PASSWORD');
+        if ($expectedPassword === false || $expectedPassword === '') return;
+        if (strlen($expectedPassword) < 16) {
+            error_log('APP_ACCESS_PASSWORD must contain at least 16 characters.');
+            http_response_code(500);
+            exit('Private access is not configured securely.');
+        }
+        $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+            || (string) ($_SERVER['SERVER_PORT'] ?? '') === '443';
+        if (!$isHttps) {
+            http_response_code(403);
+            exit('Private access requires HTTPS.');
+        }
+        $expectedUser = getenv('APP_ACCESS_USER') ?: 'taskmanager';
+        $user = (string) ($_SERVER['PHP_AUTH_USER'] ?? '');
+        $password = (string) ($_SERVER['PHP_AUTH_PW'] ?? '');
+        if (hash_equals($expectedUser, $user) && hash_equals($expectedPassword, $password)) return;
+        header('WWW-Authenticate: Basic realm="TaskManager", charset="UTF-8"');
+        http_response_code(401);
+        exit('Authentication required.');
     }
 
     public static function csrfToken(): string

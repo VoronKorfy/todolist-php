@@ -23,6 +23,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $idStatus = (int) ($_POST['idStatus'] ?? 0);
     if ($idTask > 0 && $idStatus > 0 && $taskRepo->updateStatus($idTask, $idStatus)) {
         Session::setFlash('success', 'Task moved to new column.');
+    } else {
+        Session::setFlash('error', 'Task status was not updated. Check that its dependencies are complete.');
     }
     header('Location: kanban.php');
     exit;

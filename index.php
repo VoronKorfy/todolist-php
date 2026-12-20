@@ -40,10 +40,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $dueDate     = trim((string) ($_POST['dueDate'] ?? ''));
     $progressRaw = filter_var($_POST['progress'] ?? 0, FILTER_VALIDATE_INT);
     $progress    = $progressRaw === false ? -1 : $progressRaw;
-    $idCategory  = (int) ($_POST['idCategory'] ?? 1);
-    $idPriority  = (int) ($_POST['idPriority'] ?? 1);
-    $idStatus    = (int) ($_POST['idStatus'] ?? 1);
-    $selectedTagIds = array_map('intval', (array) ($_POST['tags'] ?? []));
+    $idCategoryRaw = filter_var($_POST['idCategory'] ?? null, FILTER_VALIDATE_INT);
+    $idPriorityRaw = filter_var($_POST['idPriority'] ?? null, FILTER_VALIDATE_INT);
+    $idStatusRaw = filter_var($_POST['idStatus'] ?? null, FILTER_VALIDATE_INT);
+    $idCategory = $idCategoryRaw === false ? -1 : (int) $idCategoryRaw;
+    $idPriority = $idPriorityRaw === false ? -1 : (int) $idPriorityRaw;
+    $idStatus = $idStatusRaw === false ? -1 : (int) $idStatusRaw;
+    $rawTagIds = $_POST['tags'] ?? [];
+    $selectedTagIds = [];
+    $invalidTagInput = !is_array($rawTagIds);
+    foreach (is_array($rawTagIds) ? $rawTagIds : [] as $rawTagId) {
+        $tagId = filter_var($rawTagId, FILTER_VALIDATE_INT);
+        if ($tagId === false || $tagId < 1) {
+            $invalidTagInput = true;
+            continue;
+        }
+        $selectedTagIds[] = (int) $tagId;
+    }
 
     if ($titleTask === '') {
         $errors[] = 'Task title is required.';
@@ -57,7 +70,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $errors[] = 'Invalid due date.';
     }
 
-    if (strlen($description) > 500) {
+    if (mb_strlen($description) > 500) {
         $errors[] = 'Description cannot exceed 500 characters.';
     }
     if ($progress < 0 || $progress > 100) {
@@ -71,6 +84,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     if (!array_filter($statuses, static fn(Status $s): bool => $s->getIdStatus() === $idStatus)) {
         $errors[] = 'Invalid status.';
+    }
+    if ($invalidTagInput) {
+        $errors[] = 'Invalid tag selection.';
     }
     $validTagIds = array_map(static fn(Tag $tag): int => $tag->getIdTag(), $tags);
     foreach ($selectedTagIds as $tagId) {

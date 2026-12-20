@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/src/Session.php';
 require_once __DIR__ . '/src/Database/connect.inc.php';
 require_once __DIR__ . '/src/Repository/TaskRepository.php';
+require_once __DIR__ . '/src/Csv.php';
 
 Session::start();
 
@@ -31,7 +32,7 @@ header('Content-Disposition: attachment; filename="' . $filename . '"');
 $output = fopen('php://output', 'w');
 fwrite($output, "\xEF\xBB\xBF");
 
-fputcsv($output, [
+$row = array_map(static fn(mixed $value): string => safeCsvCell((string) $value), [
     'ID',
     'Title',
     'Description',
@@ -61,7 +62,8 @@ foreach ($tasks as $task) {
         $task->isArchived() ? 'Yes' : 'No',
         $task->getCreatedAt() ?? '',
         $task->getUpdatedAt() ?? '',
-    ], ';');
+    ]);
+    fputcsv($output, $row, ';', '"', '\\');
 }
 
 fclose($output);
