@@ -270,6 +270,11 @@ textarea:focus {
         inset -4px -4px 12px rgba(0, 0, 0, 0.75);
 }
 
+:focus-visible {
+    outline: 2px solid #ffc1df;
+    outline-offset: 3px;
+}
+
 input[type="range"] {
     min-height: auto;
     padding: 0;
@@ -427,6 +432,19 @@ table tbody tr:hover {
 
 .row-overdue {
     box-shadow: inset 3px 0 var(--danger);
+}
+
+.task-progress {
+    height: 8px;
+    overflow: hidden;
+    margin-bottom: 4px;
+    border-radius: 999px;
+    background: rgba(201, 194, 195, 0.18);
+}
+
+.task-progress-value {
+    height: 100%;
+    background: linear-gradient(90deg, var(--primary), var(--accent));
 }
 
 .badge,
@@ -815,5 +833,16 @@ table tbody tr:hover {
 
     .charts-grid {
         grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        scroll-behavior: auto !important;
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
     }
 }

@@ -88,9 +88,8 @@ renderHeader('Categories & Tags', 'settings.php', $dueAlerts);
             <h2>Manage Categories (1:N)</h2>
             <form method="post" action="settings.php" style="display:flex; gap:0.5rem; margin-bottom:1rem;">
                 <input type="hidden" name="_csrf" value="<?= e(Session::csrfToken()) ?>">
-                <input type="hidden" name="_csrf" value="<?= e(Session::csrfToken()) ?>">
                 <input type="hidden" name="type" value="category">
-                <input type="text" name="categoryName" maxlength="50" required placeholder="e.g., Research, Internship">
+                <input type="text" name="categoryName" aria-label="New category name" maxlength="50" required placeholder="e.g., Research, Internship">
                 <button type="submit" class="btn btn-primary">Add</button>
             </form>
             <ul>
@@ -100,7 +99,7 @@ renderHeader('Categories & Tags', 'settings.php', $dueAlerts);
                             <input type="hidden" name="_csrf" value="<?= e(Session::csrfToken()) ?>">
                             <input type="hidden" name="action" value="update_category">
                             <input type="hidden" name="id" value="<?= $cat->getIdCategory() ?>">
-                            <input type="text" name="categoryName" maxlength="50" required value="<?= e($cat->getCategoryName()) ?>">
+                            <input type="text" name="categoryName" aria-label="Category name" maxlength="50" required value="<?= e($cat->getCategoryName()) ?>">
                             <button type="submit" class="btn btn-sm btn-secondary">Save</button>
                         </form>
                         <form method="post" action="settings.php" onsubmit="return confirm('Delete this category?');">
@@ -117,18 +116,18 @@ renderHeader('Categories & Tags', 'settings.php', $dueAlerts);
         <section class="card" style="margin:0;">
             <h2>Manage Tags (M:N)</h2>
             <form method="post" action="settings.php" style="display:flex; gap:0.5rem; margin-bottom:1rem;">
+                <input type="hidden" name="_csrf" value="<?= e(Session::csrfToken()) ?>">
                 <input type="hidden" name="type" value="tag">
-                <input type="text" name="tagName" maxlength="50" required placeholder="e.g., Exam, Defense">
+                <input type="text" name="tagName" aria-label="New tag name" maxlength="50" required placeholder="e.g., Exam, Defense">
                 <button type="submit" class="btn btn-primary">Add</button>
             </form>
             <div style="display:flex; flex-wrap:wrap; gap:0.5rem;">
                 <?php foreach ($tags as $tag): ?>
                     <form method="post" action="settings.php" class="tag-crud-form">
                         <input type="hidden" name="_csrf" value="<?= e(Session::csrfToken()) ?>">
-                        <input type="hidden" name="action" value="update_tag">
                         <input type="hidden" name="id" value="<?= $tag->getIdTag() ?>">
-                        <input type="text" name="tagName" maxlength="50" required value="<?= e($tag->getTagName()) ?>">
-                        <button type="submit" class="btn btn-sm btn-secondary">Save</button>
+                        <input type="text" name="tagName" aria-label="Tag name" maxlength="50" required value="<?= e($tag->getTagName()) ?>">
+                        <button type="submit" name="action" value="update_tag" class="btn btn-sm btn-secondary">Save</button>
                         <button type="submit" formaction="settings.php" formmethod="post" name="action" value="delete_tag"
                                 class="btn btn-sm btn-danger" onclick="return confirm('Delete this tag?')">Delete</button>
                     </form>

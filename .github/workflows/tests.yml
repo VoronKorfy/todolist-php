@@ -1,0 +1,67 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: testpass
+          MYSQL_DATABASE: todolist_php_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping --host=127.0.0.1 --user=root --password=testpass"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      APP_ENV: test
+      TEST_DB_HOST: 127.0.0.1
+      TEST_DB_NAME: todolist_php_test
+      TEST_DB_USER: root
+      TEST_DB_PASS: testpass
+      DB_HOST: 127.0.0.1
+      DB_NAME: todolist_php_test
+      DB_USER: root
+      DB_PASS: testpass
+      MYSQL_PWD: testpass
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, pdo_mysql
+          coverage: none
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install browser test dependencies
+        run: npm ci
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Lint PHP
+        run: find . -type f -name '*.php' -not -path './config/database.php' -print0 | xargs -0 -n1 php -l
+      - name: Test frontend and SQL contracts
+        run: npm run test:contracts
+      - name: Test PHP unit behavior
+        run: php tests/run_tests.php --unit-only
+      - name: Initialize isolated test database
+        run: |
+          mysql --host=127.0.0.1 --user=root todolist_php_test < sql/schema.sql
+          mysql --host=127.0.0.1 --user=root todolist_php_test < sql/migration_v2.sql
+          mysql --host=127.0.0.1 --user=root todolist_php_test < sql/migration_v3.sql
+      - name: Test PHP database integration
+        run: php tests/run_tests.php
+      - name: Test browser workflows
+        run: npm run test:e2e

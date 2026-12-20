@@ -55,7 +55,7 @@ renderHeader('Kanban Board', 'kanban.php', $dueAlerts);
     <section class="card">
         <div class="section-header">
             <h1>Kanban Workflow Board</h1>
-            <input type="text" id="kanbanQuickFilter" placeholder="Quick filter cards..." style="max-width:260px;">
+            <input type="text" id="kanbanQuickFilter" aria-label="Filter Kanban tasks" placeholder="Quick filter cards..." style="max-width:260px;">
         </div>
 
         <div class="kanban-board">

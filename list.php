@@ -21,6 +21,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     $action = (string) ($_POST['action'] ?? '');
     $idTask = (int) ($_POST['idTask'] ?? 0);
+    $redirect = 'list.php';
 
     if ($idTask > 0) {
         if ($action === 'update_status') {
@@ -37,6 +38,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($action === 'restore') {
             if ($taskRepo->restore($idTask)) {
                 Session::setFlash('success', 'Task restored to active list.');
+                $redirect = 'list.php?view=active';
             }
         } elseif ($action === 'delete') {
             if ($taskRepo->delete($idTask)) {
@@ -45,6 +47,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($action === 'restore_deleted') {
             if ($taskRepo->restoreDeleted($idTask)) {
                 Session::setFlash('success', 'Task restored from Trash.');
+                $redirect = 'list.php?view=active';
             }
         } elseif ($action === 'permanent_delete') {
             if ($taskRepo->permanentlyDeleteTask($idTask)) {
@@ -53,7 +56,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
-    header('Location: list.php');
+    header('Location: ' . $redirect);
     exit;
 }
 
@@ -156,9 +159,9 @@ renderHeader('Task List', 'list.php', $dueAlerts);
         <form method="get" action="list.php" class="filter-bar">
             <input type="hidden" name="view" value="<?= e($view) ?>">
 
-            <input type="text" name="search" placeholder="Search title or notes..." value="<?= e($search) ?>">
+            <input type="text" name="search" aria-label="Search task titles or notes" placeholder="Search title or notes..." value="<?= e($search) ?>">
 
-            <select name="category">
+            <select name="category" aria-label="Filter by category">
                 <option value="">All Categories</option>
                 <?php foreach ($categories as $cat): ?>
                     <option value="<?= $cat->getIdCategory() ?>" <?= $categoryId === $cat->getIdCategory() ? 'selected' : '' ?>>
@@ -167,7 +170,7 @@ renderHeader('Task List', 'list.php', $dueAlerts);
                 <?php endforeach; ?>
             </select>
 
-            <select name="priority">
+            <select name="priority" aria-label="Filter by priority">
                 <option value="">All Priorities</option>
                 <?php foreach ($priorities as $prio): ?>
                     <option value="<?= $prio->getIdPriority() ?>" <?= $priorityId === $prio->getIdPriority() ? 'selected' : '' ?>>
@@ -176,7 +179,7 @@ renderHeader('Task List', 'list.php', $dueAlerts);
                 <?php endforeach; ?>
             </select>
 
-            <select name="status">
+            <select name="status" aria-label="Filter by status">
                 <option value="">All Statuses</option>
                 <?php foreach ($statuses as $st): ?>
                     <option value="<?= $st->getIdStatus() ?>" <?= $statusId === $st->getIdStatus() ? 'selected' : '' ?>>
@@ -185,7 +188,7 @@ renderHeader('Task List', 'list.php', $dueAlerts);
                 <?php endforeach; ?>
             </select>
 
-            <select name="tag">
+            <select name="tag" aria-label="Filter by tag">
                 <option value="">All Tags</option>
                 <?php foreach ($tags as $tag): ?>
                     <option value="<?= $tag->getIdTag() ?>" <?= $tagId === $tag->getIdTag() ? 'selected' : '' ?>>
@@ -194,7 +197,7 @@ renderHeader('Task List', 'list.php', $dueAlerts);
                 <?php endforeach; ?>
             </select>
 
-            <select name="sort">
+            <select name="sort" aria-label="Sort tasks">
                 <option value="priority_desc" <?= $sort === 'priority_desc' ? 'selected' : '' ?>>Sort: Highest Priority</option>
                 <option value="due_asc" <?= $sort === 'due_asc' ? 'selected' : '' ?>>Sort: Earliest Deadline</option>
                 <option value="due_desc" <?= $sort === 'due_desc' ? 'selected' : '' ?>>Sort: Latest Deadline</option>
@@ -249,8 +252,8 @@ renderHeader('Task List', 'list.php', $dueAlerts);
                                     </span>
                                 </td>
                                 <td style="min-width:110px;">
-                                    <div style="background:#e5e7eb; border-radius:999px; height:8px; overflow:hidden; margin-bottom:4px;">
-                                        <div style="background:#2563eb; height:100%; width:<?= $task->getProgress() ?>%;"></div>
+                                    <div class="task-progress">
+                                        <div class="task-progress-value" style="width:<?= $task->getProgress() ?>%;"></div>
                                     </div>
                                     <span class="muted small"><?= $task->getProgress() ?>%</span>
                                 </td>
@@ -307,13 +310,13 @@ renderHeader('Task List', 'list.php', $dueAlerts);
                                     <?php if (!$task->isArchived()): ?>
                                         <form method="post" action="list.php" style="display:inline;">
                                             <input type="hidden" name="_csrf" value="<?= e(Session::csrfToken()) ?>">
-                                            <input type="hidden" name="_csrf" value="<?= e(Session::csrfToken()) ?>">
                                             <input type="hidden" name="action" value="archive">
                                             <input type="hidden" name="idTask" value="<?= $task->getIdTask() ?>">
                                             <button type="submit" class="btn btn-sm btn-secondary">Archive</button>
                                         </form>
                                     <?php else: ?>
                                         <form method="post" action="list.php" style="display:inline;">
+                                            <input type="hidden" name="_csrf" value="<?= e(Session::csrfToken()) ?>">
                                             <input type="hidden" name="action" value="restore">
                                             <input type="hidden" name="idTask" value="<?= $task->getIdTask() ?>">
                                             <button type="submit" class="btn btn-sm btn-primary">Restore</button>

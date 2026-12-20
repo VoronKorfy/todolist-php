@@ -93,7 +93,10 @@ class LookupRepository
         if ($check->fetchColumn()) return false;
         $stmt = $this->pdo->prepare("UPDATE categories SET categoryName=:name WHERE idCategory=:id");
         $stmt->execute([':name' => $clean, ':id' => $id]);
-        return $stmt->rowCount() >= 0;
+        if ($stmt->rowCount() > 0) return true;
+        $exists = $this->pdo->prepare('SELECT 1 FROM categories WHERE idCategory=:id');
+        $exists->execute([':id' => $id]);
+        return $exists->fetchColumn() !== false;
     }
 
     public function deleteCategory(int $id): bool
@@ -116,7 +119,10 @@ class LookupRepository
         if ($check->fetchColumn()) return false;
         $stmt = $this->pdo->prepare("UPDATE tags SET tagName=:name WHERE idTag=:id");
         $stmt->execute([':name' => $clean, ':id' => $id]);
-        return $stmt->rowCount() >= 0;
+        if ($stmt->rowCount() > 0) return true;
+        $exists = $this->pdo->prepare('SELECT 1 FROM tags WHERE idTag=:id');
+        $exists->execute([':id' => $id]);
+        return $exists->fetchColumn() !== false;
     }
 
     public function deleteTag(int $id): bool

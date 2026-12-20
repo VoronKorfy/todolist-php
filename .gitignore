@@ -3,5 +3,8 @@
 *.log
 config/database.php
 TaskManager_PHP_MySQL_Ilyasli_Nilufar.zip
+node_modules/
+playwright-report/
+test-results/
 .DS_Store
 Thumbs.db

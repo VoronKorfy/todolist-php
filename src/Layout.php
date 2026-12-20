@@ -29,7 +29,7 @@ function renderHeader(string $pageTitle, string $activeNav, array $dueNotificati
 <header class="navbar">
     <div class="container nav-inner">
         <a class="brand" href="index.php">TaskManager</a>
-        <nav class="nav-links">
+        <nav class="nav-links" aria-label="Main navigation">
             <?php foreach ($navItems as $href => $label): ?>
                 <a href="<?= e($href) ?>" class="<?= $activeNav === $href ? 'active' : '' ?>"><?= e($label) ?></a>
             <?php endforeach; ?>
