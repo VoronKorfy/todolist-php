@@ -13,6 +13,7 @@ require_once __DIR__ . '/../src/Repository/LookupRepository.php';
 require_once __DIR__ . '/../src/Csv.php';
 require_once __DIR__ . '/../src/Ics.php';
 require_once __DIR__ . '/../src/Session.php';
+require_once __DIR__ . '/../src/Layout.php';
 
 $passed = 0;
 $failed = 0;
@@ -43,6 +44,13 @@ assertTrue($tag->getIdTag() === 2 && $tag->getTagName() === 'UFAZ', 'Tag getters
 assertTrue($task->getTitleTask() === 'Test Task' && count($task->getTags()) === 1, 'Task entity with Tag array');
 assertTrue($task->getProgress() === 0 && !$task->isArchived() && !$task->isDeleted(), 'Task defaults are active and incomplete');
 $todayForUnitTests = new DateTimeImmutable('today', new DateTimeZone('Asia/Baku'));
+$yesterdayForUnitTests = $todayForUnitTests->modify('-1 day')->format('Y-m-d');
+$tomorrowForUnitTests = $todayForUnitTests->modify('+1 day')->format('Y-m-d');
+assertTrue(relativeDueDate($todayForUnitTests->format('Y-m-d')) === 'today', 'Relative due date uses Baku today');
+assertTrue(relativeDueDate($yesterdayForUnitTests) === 'yesterday', 'Relative due date formats yesterday in PHP');
+assertTrue(relativeDueDate($tomorrowForUnitTests) === 'tomorrow', 'Relative due date formats tomorrow in PHP');
+assertTrue(relativeDueDate(null) === '', 'Missing due date has no relative label');
+assertTrue(relativeDueDate('2026-02-31') === '', 'Invalid due date has no relative label');
 $yesterday = $todayForUnitTests->modify('-1 day')->format('Y-m-d');
 $today = $todayForUnitTests->format('Y-m-d');
 $tomorrow = $todayForUnitTests->modify('+1 day')->format('Y-m-d');

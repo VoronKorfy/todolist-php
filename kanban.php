@@ -8,6 +8,8 @@ require_once __DIR__ . '/src/Repository/LookupRepository.php';
 require_once __DIR__ . '/src/Repository/TaskRepository.php';
 
 Session::start();
+$search = trim((string) ($_GET['search'] ?? ''));
+$searchQuery = $search !== '' ? '?search=' . rawurlencode($search) : '';
 
 $pdo = Database::getConnection();
 $lookupRepo = new LookupRepository($pdo);
@@ -26,12 +28,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } else {
         Session::setFlash('error', 'Task status was not updated. Check that its dependencies are complete.');
     }
-    header('Location: kanban.php');
+    header('Location: kanban.php' . $searchQuery);
     exit;
 }
 
 $statuses  = $lookupRepo->getAllStatuses();
-$tasks     = $taskRepo->findAll(['sort' => 'priority_desc']);
+$tasks     = $taskRepo->findAll(['sort' => 'priority_desc', 'search' => $search]);
 $dueAlerts = $taskRepo->getDueNotifications(3);
 $flash     = Session::getFlash();
 
@@ -55,8 +57,19 @@ renderHeader('Kanban Board', 'kanban.php', $dueAlerts);
     <section class="card">
         <div class="section-header">
             <h1>Kanban Workflow Board</h1>
-            <input type="text" id="kanbanQuickFilter" aria-label="Filter Kanban tasks" placeholder="Quick filter cards..." style="max-width:260px;">
         </div>
+
+        <form method="get" action="kanban.php" class="filter-bar kanban-filter" aria-label="Filter Kanban tasks">
+            <div>
+                <label for="kanbanSearch">Search tasks</label>
+                <input type="search" id="kanbanSearch" name="search"
+                       value="<?= e($search) ?>" placeholder="Search task titles or notes...">
+            </div>
+            <button type="submit" class="btn btn-primary">Search</button>
+            <?php if ($search !== ''): ?>
+                <a href="kanban.php" class="btn btn-secondary">Clear</a>
+            <?php endif; ?>
+        </form>
 
         <div class="kanban-board">
             <?php foreach ($statuses as $st): ?>
@@ -72,7 +85,7 @@ renderHeader('Kanban Board', 'kanban.php', $dueAlerts);
                     <?php else: ?>
                         <div class="kanban-task-list">
                             <?php foreach ($colTasks as $task): ?>
-                                <div class="card kanban-card js-kanban-card">
+                                <div class="card kanban-card">
                                     <div class="kanban-task-title">
                                         <strong><?= e($task->getTitleTask()) ?></strong>
                                         <span class="badge priority-<?= strtolower(e($task->getPriorityLevel())) ?>">
@@ -92,7 +105,7 @@ renderHeader('Kanban Board', 'kanban.php', $dueAlerts);
                                     <div class="muted small" style="margin-bottom:0.5rem;">Progress: <?= $task->getProgress() ?>%</div>
 
                                     <div class="kanban-task-controls">
-                                        <form method="post" action="kanban.php" style="flex:1;">
+                                        <form method="post" action="kanban.php<?= e($searchQuery) ?>" style="flex:1;">
                                             <input type="hidden" name="_csrf" value="<?= e(Session::csrfToken()) ?>">
                                             <input type="hidden" name="idTask" value="<?= $task->getIdTask() ?>">
                                             <select name="idStatus" onchange="this.form.submit()" style="width:100%; font-size:0.85rem;">
@@ -114,16 +127,4 @@ renderHeader('Kanban Board', 'kanban.php', $dueAlerts);
         </div>
     </section>
 </main>
-
-<script>
-$(function () {
-    $('#kanbanQuickFilter').on('keyup', function () {
-        const q = $(this).val().toLowerCase();
-        $('.js-kanban-card').each(function () {
-            const text = $(this).text().toLowerCase();
-            $(this).toggle(text.indexOf(q) !== -1);
-        });
-    });
-});
-</script>
 <?php renderFooter(); ?>

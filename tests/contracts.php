@@ -83,14 +83,27 @@ $tests[] = ['dashboard charts have accessible labels and safe inline JSON encodi
         throw new RuntimeException('Dashboard chart accessibility or JSON encoding contract failed');
     }
 }];
-$tests[] = ['Kanban quick filter is accessible and targets task cards', static function () use ($read): void {
+$tests[] = ['Kanban filtering is an accessible GET form handled by PHP', static function () use ($read): void {
     $kanban = $read('kanban.php');
     $css = $read('css/style.css');
-    if (preg_match('~id="kanbanQuickFilter"[^>]+aria-label="Filter Kanban tasks"~', $kanban) !== 1
-        || preg_match('~[\'"]\.js-kanban-card[\'"]~', $kanban) !== 1
+    if (preg_match('~<form method="get" action="kanban\.php" class="filter-bar kanban-filter" aria-label="Filter Kanban tasks">~', $kanban) !== 1
+        || preg_match('~<label for="kanbanSearch">Search tasks</label>\s*<input type="search" id="kanbanSearch" name="search"~', $kanban) !== 1
+        || strpos($kanban, "\$taskRepo->findAll(['sort' => 'priority_desc', 'search' => \$search])") === false
+        || strpos($kanban, "$('.js-kanban-card')") !== false
+        || strpos($kanban, 'indexOf(q)') !== false
         || preg_match('~\.kanban-column\s*\{~', $css) !== 1
         || preg_match('~\.kanban-progress-value\s*\{~', $css) !== 1) {
-        throw new RuntimeException('Kanban quick-filter contract failed');
+        throw new RuntimeException('Kanban must use the server-side task filter');
+    }
+}];
+$tests[] = ['charts are the only third-party JavaScript library used by the app', static function () use ($read): void {
+    $layout = $read('src/Layout.php');
+    $dashboard = $read('dashboard.php');
+    if (preg_match('~<script[^>]+src="https?://~i', $layout) === 1
+        || strpos($dashboard, 'https://cdn.jsdelivr.net/npm/chart.js') === false
+        || strpos($layout, 'moment(') !== false
+        || strpos($layout, '$(function') !== false) {
+        throw new RuntimeException('Unnecessary external JavaScript dependency remains');
     }
 }];
 $tests[] = ['styles preserve the original dark theme, responsive layout, and print mode', static function () use ($read): void {

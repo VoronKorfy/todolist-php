@@ -22,8 +22,6 @@ function renderHeader(string $pageTitle, string $activeNav, array $dueNotificati
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= e($pageTitle) ?> — TaskManager</title>
     <link rel="stylesheet" href="css/style.css?v=<?= e((string) $stylesheetVersion) ?>">
-    <script src="https://code.jquery.com/jquery-3.7.1.min.js" integrity="sha256-/JqT3SQfawRcv/BIHPThkBvs0OEvtFFmqPF/lYI/Cxo=" crossorigin="anonymous"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/moment.js/2.30.1/moment.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 </head>
 <body>
 <header class="navbar">
@@ -66,35 +64,62 @@ function renderFooter(): void
 {
     ?>
 <script>
-$(function () {
-    // Format relative due dates with Moment.js
-    $('.js-relative-date').each(function () {
-        const rawDate = $(this).data('date');
-        if (rawDate) {
-            const rel = moment(rawDate, 'YYYY-MM-DD').endOf('day').fromNow();
-            $(this).text('(' + rel + ')');
-        }
-    });
+document.addEventListener('DOMContentLoaded', () => {
+    const progress = document.getElementById('progressRange');
+    const progressValue = document.getElementById('progressValue');
+    const status = document.getElementById('idStatus');
 
-    // Live progress slider readout with jQuery
-    $('#progressRange').on('input change', function () {
-        const val = parseInt($(this).val(), 10) || 0;
-        $('#progressValue').text(val + '%');
-        if (val === 100) {
-            $('#idStatus option').filter(function () {
-                return $(this).text().trim() === 'Completed';
-            }).prop('selected', true);
-        }
-    });
-    $('#idStatus').on('change', function () {
-        const selectedName = $(this).find('option:selected').text().trim();
-        if (selectedName === 'Completed' && $('#progressRange').length) {
-            $('#progressRange').val(100).trigger('input');
-        }
-    });
+    if (progress && progressValue) {
+        const updateProgress = () => {
+            const value = Number.parseInt(progress.value, 10) || 0;
+            progressValue.textContent = `${value}%`;
+            if (value === 100 && status) {
+                const completed = Array.from(status.options).find(
+                    option => option.textContent.trim() === 'Completed'
+                );
+                if (completed) status.value = completed.value;
+            }
+        };
+        progress.addEventListener('input', updateProgress);
+        progress.addEventListener('change', updateProgress);
+        updateProgress();
+    }
+
+    if (status && progress && progressValue) {
+        status.addEventListener('change', () => {
+            const selected = status.options[status.selectedIndex];
+            if (selected && selected.textContent.trim() === 'Completed') {
+                progress.value = '100';
+                progress.dispatchEvent(new Event('input'));
+            }
+        });
+    }
 });
 </script>
 </body>
 </html>
     <?php
+}
+
+function relativeDueDate(?string $date): string
+{
+    if ($date === null || $date === '') {
+        return '';
+    }
+
+    $timezone = new DateTimeZone('Asia/Baku');
+    $dueDate = DateTimeImmutable::createFromFormat('!Y-m-d', $date, $timezone);
+    $parseErrors = DateTimeImmutable::getLastErrors();
+    if ($dueDate === false || ($parseErrors !== false && ($parseErrors['warning_count'] > 0 || $parseErrors['error_count'] > 0))) {
+        return '';
+    }
+
+    $today = new DateTimeImmutable('today', $timezone);
+    $days = (int) $today->diff($dueDate)->format('%r%a');
+    return match ($days) {
+        -1 => 'yesterday',
+        0 => 'today',
+        1 => 'tomorrow',
+        default => $days > 0 ? "in {$days} days" : abs($days) . ' days ago',
+    };
 }

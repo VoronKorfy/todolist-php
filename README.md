@@ -9,7 +9,7 @@ Task CRUD, archive/restore/Trash recovery, subtasks, cycle-checked dependencies,
 - PHP 8.3+
 - MySQL 8+ / MariaDB compatible
 - PDO MySQL extension
-- Chart.js and Moment.js load through CDN
+- Chart.js loads through a CDN for charts; PHP handles filtering and date labels
 
 ## Local Setup
 

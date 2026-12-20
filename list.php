@@ -274,7 +274,7 @@ renderHeader('Task List', 'list.php', $dueAlerts);
                                 <td>
                                     <?php if ($task->getDueDate() !== null): ?>
                                         <div><?= e($task->getDueDate()) ?></div>
-                                        <small class="muted js-relative-date" data-date="<?= e($task->getDueDate()) ?>"></small>
+                                        <small class="muted">(<?= e(relativeDueDate($task->getDueDate())) ?>)</small>
                                         <?php if ($task->isOverdue()): ?>
                                             <span class="badge badge-danger">Overdue</span>
                                         <?php endif; ?>
