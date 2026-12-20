@@ -156,6 +156,26 @@ $tests[] = ['styles preserve the original dark theme, responsive layout, and pri
         }
     }
 }];
+$tests[] = ['horizontal form buttons align with their input and select controls', static function () use ($read): void {
+    $css = $read('css/style.css');
+    $settings = $read('settings.php');
+    foreach ([
+        '~\.filter-bar\s+input,[\r\n\s]*\.filter-bar\s+select,[\r\n\s]*\.filter-bar\s+textarea\s*\{[^}]*margin-bottom:\s*0;~',
+        '~\.dashboard-filter\s*\{\s*grid-template-columns:\s*repeat\(4,\s*minmax\(0,\s*1fr\)\);~',
+        '~\.kanban-filter\s*\{\s*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+auto\s+auto;~',
+        '~\.kanban-filter\s+\.btn\s*\{[^}]*min-width:\s*120px;~',
+        '~\.lookup-add-form,\s*\.crud-row\s*\{[^}]*align-items:\s*center;~',
+        '~\.crud-form,\s*\.tag-crud-form\s*\{[^}]*align-items:\s*center;~',
+        '~\.kanban-task-controls\s+\.btn\s*\{[^}]*min-height:\s*42px;~',
+    ] as $pattern) {
+        if (preg_match($pattern, $css) !== 1) {
+            throw new RuntimeException("Horizontal control alignment is missing: {$pattern}");
+        }
+    }
+    if (substr_count($settings, 'class="lookup-add-form"') !== 2) {
+        throw new RuntimeException('Category and tag add forms must share the aligned control layout');
+    }
+}];
 $tests[] = ['task templates do not reintroduce light inline progress or column colors', static function () use ($read): void {
     foreach (['list.php', 'kanban.php'] as $page) {
         if (preg_match('~#(?:f8fafc|e5e7eb|2563eb)\b~i', $read($page)) === 1) {

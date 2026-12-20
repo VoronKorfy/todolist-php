@@ -86,7 +86,7 @@ renderHeader('Categories & Tags', 'settings.php', $dueAlerts);
     <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:1.5rem;">
         <section class="card" style="margin:0;">
             <h2>Manage Categories (1:N)</h2>
-            <form method="post" action="settings.php" style="display:flex; gap:0.5rem; margin-bottom:1rem;">
+            <form method="post" action="settings.php" class="lookup-add-form">
                 <input type="hidden" name="_csrf" value="<?= e(Session::csrfToken()) ?>">
                 <input type="hidden" name="type" value="category">
                 <input type="text" name="categoryName" aria-label="New category name" maxlength="50" required placeholder="e.g., Research, Internship">
@@ -115,7 +115,7 @@ renderHeader('Categories & Tags', 'settings.php', $dueAlerts);
 
         <section class="card" style="margin:0;">
             <h2>Manage Tags (M:N)</h2>
-            <form method="post" action="settings.php" style="display:flex; gap:0.5rem; margin-bottom:1rem;">
+            <form method="post" action="settings.php" class="lookup-add-form">
                 <input type="hidden" name="_csrf" value="<?= e(Session::csrfToken()) ?>">
                 <input type="hidden" name="type" value="tag">
                 <input type="text" name="tagName" aria-label="New tag name" maxlength="50" required placeholder="e.g., Exam, Defense">

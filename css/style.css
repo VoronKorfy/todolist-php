@@ -496,6 +496,28 @@ table tbody tr:hover {
     margin: 12px 0 18px;
 }
 
+.filter-bar input,
+.filter-bar select,
+.filter-bar textarea {
+    margin-bottom: 0;
+}
+
+.filter-bar .btn {
+    min-height: 42px;
+}
+
+.dashboard-filter {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.kanban-filter {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+}
+
+.kanban-filter .btn {
+    min-width: 120px;
+}
+
 .kpi-grid {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -571,7 +593,7 @@ table tbody tr:hover {
 
 .inline-action-form {
     display: flex;
-    align-items: end;
+    align-items: center;
     gap: 9px;
     margin: 12px 0;
     flex-wrap: wrap;
@@ -585,12 +607,43 @@ table tbody tr:hover {
 .inline-action-form select {
     width: auto;
     min-width: 150px;
+    margin-bottom: 0;
     flex: 1 1 190px;
 }
 
+.inline-action-form .btn:not(.btn-sm) {
+    min-height: 42px;
+}
+
+.lookup-add-form,
 .crud-row {
     display: flex;
     align-items: center;
+}
+
+.lookup-add-form {
+    gap: 8px;
+    margin-bottom: 16px;
+}
+
+.lookup-add-form input,
+.crud-form input,
+.tag-crud-form input {
+    margin-bottom: 0;
+}
+
+.lookup-add-form input {
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.lookup-add-form .btn,
+.crud-row .btn,
+.tag-crud-form .btn {
+    min-height: 42px;
+}
+
+.crud-row {
     justify-content: space-between;
     gap: 8px;
     padding: 8px 0;
@@ -602,6 +655,7 @@ table tbody tr:hover {
 .tag-crud-form {
     display: flex;
     width: 100%;
+    align-items: center;
     gap: 8px;
 }
 
@@ -683,8 +737,18 @@ table tbody tr:hover {
 }
 
 .kanban-task-controls select {
+    min-height: 42px;
     margin-bottom: 0;
     font-size: 0.85rem;
+}
+
+.kanban-task-controls .btn {
+    min-height: 42px;
+}
+
+.inline-form select {
+    min-height: 42px;
+    margin-bottom: 0;
 }
 
 @media (max-width: 900px) {
@@ -705,6 +769,10 @@ table tbody tr:hover {
     .charts-grid,
     .dashboard-tables {
         grid-template-columns: 1fr;
+    }
+
+    .dashboard-filter {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
     .chart-wide {
