@@ -116,6 +116,20 @@ echo "\n=== 2. Integration Tests: PDO + TaskRepository ===\n";
 $pdo = Database::getConnection();
 $repo = new TaskRepository($pdo);
 
+$fetchModeRow = $pdo->query('SELECT 1 AS marker')->fetch();
+assertTrue(is_array($fetchModeRow) && array_key_exists('marker', $fetchModeRow), 'PDO defaults to associative fetch mode');
+$positionalStmt = $pdo->prepare('SELECT ? + ?');
+$positionalStmt->execute([2, 3]);
+assertTrue((int) $positionalStmt->fetchColumn() === 5, 'Positional placeholders bind values safely');
+$boundValue = 4;
+$boundStmt = $pdo->prepare('SELECT :value');
+$boundStmt->bindParam(':value', $boundValue, PDO::PARAM_INT);
+$boundStmt->execute();
+assertTrue((int) $boundStmt->fetchColumn() === 4, 'bindParam uses the variable value at execute time');
+$boundValue = 7;
+$boundStmt->execute();
+assertTrue((int) $boundStmt->fetchColumn() === 7, 'bindParam observes updated variable values');
+
 assertTrue(count($repo->getAllCategories()) >= 3, 'Categories lookup loaded');
 assertTrue(count($repo->getAllPriorities()) >= 4, 'Priorities lookup loaded');
 assertTrue(count($repo->getAllStatuses()) >= 3, 'Statuses lookup loaded');

@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+date_default_timezone_set('Asia/Baku');
+
 require_once __DIR__ . '/src/Session.php';
 require_once __DIR__ . '/src/Database/connect.inc.php';
 require_once __DIR__ . '/src/Repository/TaskRepository.php';

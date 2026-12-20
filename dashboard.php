@@ -126,10 +126,10 @@ renderHeader('Analytics Dashboard', 'dashboard.php', $dueAlerts);
         </form>
 
         <div class="kpi-grid">
-            <a class="kpi-card" href="list.php"><span>Total Active Tasks</span><strong><?= $total ?></strong></a>
+            <a class="kpi-card" href="list.php"><span>Total Active Tasks</span><strong><?= number_format($total) ?></strong></a>
             <a class="kpi-card kpi-success" href="list.php?status=<?= $completedStatusId ?>"><span>Completion Rate</span><strong><?= $completionRate ?>%</strong></a>
             <div class="kpi-card kpi-progress"><span>Average Progress</span><strong><?= (int) ($summary['avgProgress'] ?? 0) ?>%</strong></div>
-            <a class="kpi-card kpi-danger" href="list.php?overdue=1"><span>Overdue Tasks</span><strong><?= (int) ($summary['overdueTasks'] ?? 0) ?></strong></a>
+            <a class="kpi-card kpi-danger" href="list.php?overdue=1"><span>Overdue Tasks</span><strong><?= number_format((int) ($summary['overdueTasks'] ?? 0)) ?></strong></a>
         </div>
 
         <div class="charts-grid">

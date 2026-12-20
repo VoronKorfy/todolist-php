@@ -89,11 +89,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $errors[] = 'Invalid tag selection.';
     }
     $validTagIds = array_map(static fn(Tag $tag): int => $tag->getIdTag(), $tags);
-    foreach ($selectedTagIds as $tagId) {
-        if (!in_array($tagId, $validTagIds, true)) {
-            $errors[] = 'Invalid tag selection.';
-            break;
-        }
+    if (array_diff($selectedTagIds, $validTagIds) !== []) {
+        $errors[] = 'Invalid tag selection.';
     }
 
     if ($errors === []) {
