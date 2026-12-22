@@ -11,7 +11,7 @@ function renderHeader(string $pageTitle, string $activeNav, array $dueNotificati
         'index.php'     => 'New Task',
         'today.php'     => 'Today',
         'calendar.php'  => 'Calendar',
-        'list.php'      => 'All Tasks',
+        'list.php?view=active' => 'All Tasks',
         'list.php?view=archived' => 'Archive',
         'kanban.php'    => 'Kanban Board',
         'dashboard.php' => 'Dashboard',

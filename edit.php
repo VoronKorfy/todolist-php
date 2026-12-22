@@ -180,7 +180,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-renderHeader('Edit Task #' . $idTask, 'list.php');
+renderHeader('Edit Task #' . $idTask, 'list.php?view=active');
 ?>
 <main class="container">
     <section class="card">

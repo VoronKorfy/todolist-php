@@ -129,7 +129,12 @@ $exportQuery = http_build_query([
     'overdue'     => $overdue ? '1' : '',
 ]);
 
-renderHeader('Task List', $view === 'archived' ? 'list.php?view=archived' : 'list.php', $dueAlerts);
+$listNav = match ($view) {
+    'active' => 'list.php?view=active',
+    'archived' => 'list.php?view=archived',
+    default => 'list.php?view=trash',
+};
+renderHeader('Task List', $listNav, $dueAlerts);
 ?>
 <main class="container">
     <?php if ($flash !== null): ?>

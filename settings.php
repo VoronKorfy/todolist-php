@@ -91,7 +91,7 @@ renderHeader('Categories & Tags', 'settings.php', $dueAlerts);
         </div>
     <?php endif; ?>
 
-    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:1.5rem;">
+    <div class="lookup-grid">
         <section class="card" id="categories" style="margin:0;">
             <h2>Manage Categories (1:N)</h2>
             <form method="post" action="settings.php" class="lookup-add-form">
@@ -112,8 +112,10 @@ renderHeader('Categories & Tags', 'settings.php', $dueAlerts);
                             <input type="color" name="color" aria-label="Category color" value="<?= e(safeColor($cat->getColor())) ?>">
                             <button type="submit" class="btn btn-sm btn-secondary">Save</button>
                         </form>
-                        <span class="color-label" style="--label-color:<?= e(safeColor($cat->getColor())) ?>"><?= e($cat->getCategoryName()) ?></span>
-                        <span class="muted small">Active <?= $categoryCounts[$cat->getIdCategory()]['active'] ?? 0 ?> · Archived <?= $categoryCounts[$cat->getIdCategory()]['archived'] ?? 0 ?></span>
+                        <div class="lookup-usage">
+                            <span class="color-label" style="--label-color:<?= e(safeColor($cat->getColor())) ?>"><?= e($cat->getCategoryName()) ?></span>
+                            <span class="muted small lookup-usage-count">Active <?= $categoryCounts[$cat->getIdCategory()]['active'] ?? 0 ?> · Archived <?= $categoryCounts[$cat->getIdCategory()]['archived'] ?? 0 ?></span>
+                        </div>
                         <form method="post" action="settings.php" class="category-delete-form" onsubmit="return confirm('Delete this category?');">
                             <input type="hidden" name="_csrf" value="<?= e(Session::csrfToken()) ?>">
                             <input type="hidden" name="action" value="delete_category">
@@ -148,7 +150,7 @@ renderHeader('Categories & Tags', 'settings.php', $dueAlerts);
                         <input type="text" name="tagName" aria-label="Tag name" maxlength="50" required value="<?= e($tag->getTagName()) ?>">
                         <input type="color" name="color" aria-label="Tag color" value="<?= e(safeColor($tag->getColor())) ?>">
                         <span class="tag-chip" style="--label-color:<?= e(safeColor($tag->getColor())) ?>">#<?= e($tag->getTagName()) ?></span>
-                        <span class="muted small">Active <?= $tagCounts[$tag->getIdTag()]['active'] ?? 0 ?> · Archived <?= $tagCounts[$tag->getIdTag()]['archived'] ?? 0 ?></span>
+                        <span class="muted small lookup-usage-count">Active <?= $tagCounts[$tag->getIdTag()]['active'] ?? 0 ?> · Archived <?= $tagCounts[$tag->getIdTag()]['archived'] ?? 0 ?></span>
                         <button type="submit" name="action" value="update_tag" class="btn btn-sm btn-secondary">Save</button>
                         <button type="submit" formaction="settings.php" formmethod="post" name="action" value="delete_tag"
                                 class="btn btn-sm btn-danger" onclick="return confirm('Delete this tag?')">Delete</button>

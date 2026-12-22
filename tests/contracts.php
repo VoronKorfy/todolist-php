@@ -47,6 +47,14 @@ $tests[] = ['navigation preserves Dashboard and links directly to Statistics', s
         throw new RuntimeException('Dashboard and Statistics navigation must remain separately accessible');
     }
 }];
+$tests[] = ['All Tasks navigation explicitly leaves the archived view', static function () use ($read): void {
+    $layout = $read('src/Layout.php');
+    $list = $read('list.php');
+    if (strpos($layout, "'list.php?view=active' => 'All Tasks'") === false
+        || strpos($list, "'active' => 'list.php?view=active'") === false) {
+        throw new RuntimeException('All Tasks navigation must explicitly select the active list view');
+    }
+}];
 $tests[] = ['settings page has a semantic primary heading', static function () use ($read): void {
     if (preg_match('~<main\b[^>]*>[\s\S]*?<h1>\s*Categories\s*&amp;\s*Tags\s*</h1>~', $read('settings.php')) !== 1) {
         throw new RuntimeException('Categories & Tags page must have a primary heading');
@@ -126,13 +134,25 @@ $tests[] = ['new task workflow pages and difficulty migration are integrated saf
 $tests[] = ['lookup colors and counts are managed with safe reassignment', static function () use ($read): void {
     $lookup = $read('src/Repository/LookupRepository.php');
     $settings = $read('settings.php');
+    $css = $read('css/style.css');
     if (strpos($lookup, "/^#[0-9a-fA-F]{6}$/") === false
         || strpos($lookup, 'getCategoryTaskCounts') === false
         || strpos($lookup, 'getTagTaskCounts') === false
         || strpos($lookup, 'beginTransaction()') === false
         || strpos($settings, 'replacementCategory') === false
+        || strpos($settings, 'class="lookup-usage"') === false
+        || preg_match('~\.crud-row\s*\{\s*display:\s*grid;~', $css) !== 1
+        || preg_match('~\.tag-crud-form\s*\{\s*grid-template-columns:~', $css) !== 1
         || substr_count($settings, 'type="color"') !== 4) {
         throw new RuntimeException('Lookup color validation, counts, or transactional category reassignment is missing');
+    }
+}];
+$tests[] = ['calendar and Today styles are not restricted to reduced-motion mode', static function () use ($read): void {
+    $css = $read('css/style.css');
+    if (preg_match('~animation-iteration-count:\s*1\s*!important;\s*\}\s*\}\s*\.color-label\s*\{~', $css) !== 1
+        || preg_match('~\.calendar-grid\s*\{\s*display:\s*grid;~', $css) !== 1
+        || preg_match('~\.today-groups\s*\{\s*display:\s*grid;~', $css) !== 1) {
+        throw new RuntimeException('Calendar, Today, and color styles must apply regardless of motion preference');
     }
 }];
 $tests[] = ['dashboard tag distribution counts filtered active task rows', static function () use ($read): void {

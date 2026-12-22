@@ -635,6 +635,13 @@ table tbody tr:hover {
     align-items: center;
 }
 
+.lookup-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+    align-items: start;
+    gap: 1.5rem;
+}
+
 .lookup-add-form {
     gap: 8px;
     margin-bottom: 16px;
@@ -651,6 +658,15 @@ table tbody tr:hover {
     flex: 1 1 auto;
 }
 
+.lookup-add-form input[type="color"],
+.crud-form input[type="color"],
+.tag-crud-form input[type="color"] {
+    width: 44px;
+    min-width: 44px;
+    padding: 4px;
+    flex: 0 0 44px;
+}
+
 .lookup-add-form .btn,
 .crud-row .btn,
 .tag-crud-form .btn {
@@ -658,7 +674,9 @@ table tbody tr:hover {
 }
 
 .crud-row {
-    justify-content: space-between;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
     gap: 8px;
     padding: 8px 0;
     border-bottom: 1px solid var(--border);
@@ -667,10 +685,15 @@ table tbody tr:hover {
 
 .crud-form,
 .tag-crud-form {
-    display: flex;
-    width: 100%;
+    display: grid;
+    width: auto;
+    min-width: 0;
     align-items: center;
     gap: 8px;
+}
+
+.crud-form {
+    grid-template-columns: minmax(0, 1fr) 44px auto;
 }
 
 .crud-form input,
@@ -678,10 +701,57 @@ table tbody tr:hover {
     min-width: 0;
 }
 
+.lookup-usage {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.category-delete-form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
+}
+
 .tag-crud-form {
-    max-width: 330px;
-    flex: 1 1 260px;
+    grid-template-columns: minmax(0, 1fr) 44px auto auto;
+    grid-template-areas:
+        "name color preview preview"
+        "usage usage save delete";
+    width: 100%;
+    max-width: none;
+    flex: 1 1 100%;
     gap: 6px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+}
+
+.tag-crud-form input[name="tagName"] {
+    grid-area: name;
+}
+
+.tag-crud-form input[type="color"] {
+    grid-area: color;
+}
+
+.tag-crud-form .tag-chip {
+    grid-area: preview;
+    justify-self: start;
+}
+
+.tag-crud-form .lookup-usage-count {
+    grid-area: usage;
+}
+
+.tag-crud-form button[value="update_tag"] {
+    grid-area: save;
+}
+
+.tag-crud-form button[value="delete_tag"] {
+    grid-area: delete;
 }
 
 .kanban-board {
@@ -726,6 +796,16 @@ table tbody tr:hover {
     align-items: center;
     justify-content: space-between;
     gap: 8px;
+}
+
+.kanban-task-title {
+    flex-wrap: wrap;
+}
+
+.kanban-task-title > a {
+    min-width: 0;
+    flex: 1 1 100%;
+    overflow-wrap: anywhere;
 }
 
 .kanban-task-meta {
@@ -846,9 +926,17 @@ table tbody tr:hover {
     }
 
     .crud-row,
-    .crud-form,
+    .category-delete-form {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
     .tag-crud-form {
-        flex-wrap: wrap;
+        grid-template-columns: minmax(0, 1fr) 44px;
+        grid-template-areas:
+            "name color"
+            "preview preview"
+            "usage usage"
+            "save delete";
     }
 
     .data-table th,
@@ -928,111 +1016,123 @@ table tbody tr:hover {
         animation-duration: 0.01ms !important;
         animation-iteration-count: 1 !important;
     }
+}
 
-    .color-label {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.45rem;
-    }
+.color-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+}
 
-    .color-label::before {
-        width: 0.65rem;
-        height: 0.65rem;
-        border-radius: 50%;
-        background: var(--label-color, #64748b);
-        content: "";
-    }
+.color-label::before {
+    width: 0.65rem;
+    height: 0.65rem;
+    flex: 0 0 0.65rem;
+    border-radius: 50%;
+    background: var(--label-color, #64748b);
+    content: "";
+}
 
-    .tag-chip {
-        border-color: var(--label-color, rgba(201, 194, 195, 0.12));
-        background: color-mix(in srgb, var(--label-color, #64748b) 30%, transparent);
-    }
+.tag-chip {
+    border-color: var(--label-color, rgba(201, 194, 195, 0.12));
+    background: color-mix(in srgb, var(--label-color, #64748b) 30%, transparent);
+}
 
-    .difficulty-easy { background: rgba(34, 197, 94, 0.22); }
-    .difficulty-medium { background: rgba(234, 179, 8, 0.22); }
-    .difficulty-hard { background: rgba(239, 68, 68, 0.25); }
+.difficulty-easy { background: rgba(34, 197, 94, 0.22); }
+.difficulty-medium { background: rgba(234, 179, 8, 0.22); }
+.difficulty-hard { background: rgba(239, 68, 68, 0.25); }
 
-    .today-groups {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 1rem;
-    }
+.today-groups {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+}
 
-    .today-group { min-width: 0; margin: 0; }
-    .today-group h2 { font-size: 1.1rem; }
-    .today-task-list { display: grid; gap: 0.6rem; padding: 0; list-style: none; }
-    .today-task-list li {
-        display: flex;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 0.55rem;
-        padding: 0.7rem;
-        border: 1px solid rgba(201, 194, 195, 0.13);
-        border-radius: 9px;
-    }
-    .today-task-list li > a { flex: 1 1 100%; }
+.today-group { min-width: 0; margin: 0; }
+.today-group h2 { font-size: 1.1rem; }
+.today-task-list { display: grid; gap: 0.6rem; padding: 0; list-style: none; }
+.today-task-list li {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.55rem;
+    padding: 0.7rem;
+    border: 1px solid rgba(201, 194, 195, 0.13);
+    border-radius: 9px;
+}
+.today-task-list li > a { flex: 1 1 100%; }
 
-    .calendar-heading { flex-wrap: wrap; }
-    .calendar-heading h1 { margin: 0; }
-    .calendar-nav { display: flex; flex-wrap: wrap; gap: 0.45rem; }
-    .calendar-grid {
-        display: grid;
-        grid-template-columns: repeat(7, minmax(0, 1fr));
-        gap: 0.4rem;
-    }
-    .calendar-weekday {
-        padding: 0.5rem 0.3rem;
-        color: var(--muted);
-        text-align: center;
-        font-size: 0.8rem;
-        font-weight: 600;
-    }
-    .calendar-day {
-        min-height: 125px;
-        min-width: 0;
-        padding: 0.45rem;
-        border: 1px solid rgba(201, 194, 195, 0.17);
-        border-radius: 9px;
-        background: rgba(19, 21, 24, 0.7);
-    }
-    .calendar-outside { opacity: 0.55; }
-    .calendar-today { border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); }
-    .calendar-day-heading { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.4rem; }
-    .calendar-day-heading a {
-        display: inline-flex;
-        width: 1.6rem;
-        height: 1.6rem;
-        justify-content: center;
-        align-items: center;
-        border-radius: 50%;
-        color: #fff;
-        background: rgba(210, 135, 175, 0.25);
-        text-decoration: none;
-    }
-    .calendar-task {
-        display: block;
-        overflow: hidden;
-        margin: 0.3rem 0;
-        padding: 0.3rem 0.4rem;
-        border-left: 3px solid var(--primary);
-        border-radius: 4px;
-        color: var(--text);
-        background: rgba(210, 135, 175, 0.12);
-        font-size: 0.76rem;
-        text-overflow: ellipsis;
-    }
-    .calendar-task small { display: block; color: var(--muted); font-size: 0.68rem; }
-    .calendar-task.status-completed { border-left-color: #22c55e; }
-    .calendar-task.status-cancelled { border-left-color: #94a3b8; }
-    .calendar-task.status-in-progress { border-left-color: #3b82f6; }
-    .calendar-task.status-pending { border-left-color: #f59e0b; }
-    .filter-label { display: grid; gap: 0.2rem; color: var(--muted); font-size: 0.78rem; }
+.calendar-heading { flex-wrap: wrap; }
+.calendar-heading h1 { margin: 0; }
+.calendar-nav { display: flex; flex-wrap: wrap; gap: 0.45rem; }
+.calendar-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 0.4rem;
+}
+.calendar-weekday {
+    min-width: 0;
+    padding: 0.5rem 0.3rem;
+    color: var(--muted);
+    text-align: center;
+    font-size: 0.8rem;
+    font-weight: 600;
+}
+.calendar-day {
+    min-height: 125px;
+    min-width: 0;
+    padding: 0.45rem;
+    border: 1px solid rgba(201, 194, 195, 0.17);
+    border-radius: 9px;
+    background: rgba(19, 21, 24, 0.7);
+}
+.calendar-outside { opacity: 0.55; }
+.calendar-today { border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); }
+.calendar-day-heading { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.4rem; }
+.calendar-day-heading a {
+    display: inline-flex;
+    width: 1.6rem;
+    height: 1.6rem;
+    justify-content: center;
+    align-items: center;
+    border-radius: 50%;
+    color: #fff;
+    background: rgba(210, 135, 175, 0.25);
+    text-decoration: none;
+}
+.calendar-task {
+    display: block;
+    overflow: hidden;
+    margin: 0.3rem 0;
+    padding: 0.3rem 0.4rem;
+    border-left: 3px solid var(--primary);
+    border-radius: 4px;
+    color: var(--text);
+    background: rgba(210, 135, 175, 0.12);
+    font-size: 0.76rem;
+    text-overflow: ellipsis;
+}
+.calendar-task small { display: block; color: var(--muted); font-size: 0.68rem; }
+.calendar-task.status-completed { border-left-color: #22c55e; }
+.calendar-task.status-cancelled { border-left-color: #94a3b8; }
+.calendar-task.status-in-progress { border-left-color: #3b82f6; }
+.calendar-task.status-pending { border-left-color: #f59e0b; }
+.filter-label { display: grid; gap: 0.2rem; color: var(--muted); font-size: 0.78rem; }
 
-    @media (max-width: 700px) {
-        .today-groups { grid-template-columns: minmax(0, 1fr); }
-        .calendar-grid { gap: 0.2rem; }
-        .calendar-day { min-height: 88px; padding: 0.25rem; }
-        .calendar-weekday { font-size: 0.65rem; }
-        .calendar-task { font-size: 0.65rem; padding: 0.2rem; }
-    }
+@media (max-width: 700px) {
+    .today-groups { grid-template-columns: minmax(0, 1fr); }
+    .calendar-grid { gap: 0.2rem; }
+    .calendar-day { min-height: 88px; padding: 0.25rem; }
+    .calendar-weekday { font-size: 0.65rem; }
+    .calendar-task { font-size: 0.65rem; padding: 0.2rem; }
+}
+
+.calendar-page > .card,
+.today-page > .card {
+    min-width: 0;
+}
+
+#categories,
+#tags {
+    scroll-margin-top: 110px;
 }
