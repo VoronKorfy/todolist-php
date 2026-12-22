@@ -14,10 +14,10 @@ class TaskRepository
     /** @return Category[] */
     public function getAllCategories(): array
     {
-        $stmt = $this->pdo->query('SELECT idCategory, categoryName FROM categories ORDER BY idCategory ASC');
+        $stmt = $this->pdo->query('SELECT idCategory, categoryName, color FROM categories ORDER BY idCategory ASC');
         $result = [];
         foreach ($stmt->fetchAll() as $row) {
-            $result[] = new Category((int) $row['idCategory'], $row['categoryName']);
+            $result[] = new Category((int) $row['idCategory'], $row['categoryName'], (string) $row['color']);
         }
         return $result;
     }
@@ -47,10 +47,10 @@ class TaskRepository
     /** @return Tag[] */
     public function getAllTags(): array
     {
-        $stmt = $this->pdo->query('SELECT idTag, tagName FROM tags ORDER BY tagName ASC');
+        $stmt = $this->pdo->query('SELECT idTag, tagName, color FROM tags ORDER BY tagName ASC');
         $result = [];
         foreach ($stmt->fetchAll() as $row) {
-            $result[] = new Tag((int) $row['idTag'], $row['tagName']);
+            $result[] = new Tag((int) $row['idTag'], $row['tagName'], null, (string) $row['color']);
         }
         return $result;
     }
@@ -80,7 +80,9 @@ class TaskRepository
                 p.priorityLevel,
                 t.idStatus,
                 s.statusName,
-                GROUP_CONCAT(DISTINCT CONCAT(tg.idTag, ':', tg.tagName) ORDER BY tg.tagName SEPARATOR '||') AS rawTags
+                t.difficulty,
+                c.color AS categoryColor,
+                GROUP_CONCAT(DISTINCT CONCAT(tg.idTag, ':', HEX(tg.tagName), ':', tg.color) ORDER BY tg.tagName SEPARATOR '||') AS rawTags
             FROM tasks t
             JOIN categories c ON t.idCategory = c.idCategory
             JOIN priorities p ON t.idPriority = p.idPriority
@@ -120,6 +122,67 @@ class TaskRepository
             $tasks[] = $this->hydrateTask($row);
         }
         return $tasks;
+    }
+
+    /** @return array{overdue:Task[],today:Task[],next7:Task[],in_progress:Task[]} */
+    public function getTodayGroups(?string $today = null): array
+    {
+        $timezone = new DateTimeZone('Asia/Baku');
+        $today ??= (new DateTimeImmutable('today', $timezone))->format('Y-m-d');
+        if (!self::isValidDate($today)) {
+            throw new InvalidArgumentException('Invalid Today date.');
+        }
+        $nextWeek = (new DateTimeImmutable($today, $timezone))->modify('+7 days')->format('Y-m-d');
+        $eligible = "t.isArchived=0 AND t.deletedAt IS NULL AND s.statusName NOT IN ('Completed','Cancelled')";
+        $overdue = $this->fetchTasksWhere(
+            "{$eligible} AND t.dueDate IS NOT NULL AND t.dueDate < :today",
+            [':today' => $today]
+        );
+        $dueToday = $this->fetchTasksWhere(
+            "{$eligible} AND t.dueDate = :today",
+            [':today' => $today]
+        );
+        $next7 = $this->fetchTasksWhere(
+            "{$eligible} AND t.dueDate > :today AND t.dueDate <= :nextWeek",
+            [':today' => $today, ':nextWeek' => $nextWeek]
+        );
+        $inProgress = $this->fetchTasksWhere(
+            "t.isArchived=0 AND t.deletedAt IS NULL AND s.statusName='In Progress'",
+            []
+        );
+        $dueIds = [];
+        foreach ([$overdue, $dueToday, $next7] as $group) {
+            foreach ($group as $task) $dueIds[$task->getIdTask()] = true;
+        }
+        $inProgress = array_values(array_filter(
+            $inProgress,
+            static fn(Task $task): bool => !isset($dueIds[$task->getIdTask()])
+        ));
+        return ['overdue' => $overdue, 'today' => $dueToday, 'next7' => $next7, 'in_progress' => $inProgress];
+    }
+
+    /** @return Task[] */
+    public function getCalendarTasks(string $dateFrom, string $dateTo): array
+    {
+        if (!self::isValidDate($dateFrom) || !self::isValidDate($dateTo) || $dateFrom > $dateTo) {
+            throw new InvalidArgumentException('Invalid calendar date range.');
+        }
+        return $this->fetchTasksWhere(
+            't.isArchived=0 AND t.deletedAt IS NULL AND t.dueDate >= :dateFrom AND t.dueDate <= :dateTo',
+            [':dateFrom' => $dateFrom, ':dateTo' => $dateTo]
+        );
+    }
+
+    /** @param array<string, mixed> $params
+     *  @return Task[]
+     */
+    private function fetchTasksWhere(string $condition, array $params): array
+    {
+        $stmt = $this->pdo->prepare(
+            $this->taskSelectSql() . " WHERE {$condition} GROUP BY t.idTask ORDER BY t.dueDate IS NULL, t.dueDate, p.idPriority DESC, t.idTask"
+        );
+        $stmt->execute($params);
+        return array_map(fn(array $row): Task => $this->hydrateTask($row), $stmt->fetchAll());
     }
 
     /**
@@ -170,7 +233,9 @@ class TaskRepository
                 p.priorityLevel,
                 t.idStatus,
                 s.statusName,
-                GROUP_CONCAT(DISTINCT CONCAT(tg.idTag, ':', tg.tagName) ORDER BY tg.tagName SEPARATOR '||') AS rawTags
+                t.difficulty,
+                c.color AS categoryColor,
+                GROUP_CONCAT(DISTINCT CONCAT(tg.idTag, ':', HEX(tg.tagName), ':', tg.color) ORDER BY tg.tagName SEPARATOR '||') AS rawTags
             FROM tasks t
             JOIN categories c ON t.idCategory = c.idCategory
             JOIN priorities p ON t.idPriority = p.idPriority
@@ -201,7 +266,8 @@ class TaskRepository
             tagIds: $tagIds,
             progress: $task->getProgress(),
             isArchived: $task->isArchived(),
-            parentTaskId: $task->getParentTaskId()
+            parentTaskId: $task->getParentTaskId(),
+            difficulty: $task->getDifficulty()
         );
     }
 
@@ -216,15 +282,19 @@ class TaskRepository
         array $tagIds = [],
         int $progress = 0,
         bool $isArchived = false,
-        ?int $parentTaskId = null
+        ?int $parentTaskId = null,
+        string $difficulty = 'Medium'
     ): int {
+        if (!in_array($difficulty, ['Easy', 'Medium', 'Hard'], true)) {
+            throw new InvalidArgumentException('Unsupported task difficulty.');
+        }
         $this->pdo->beginTransaction();
         try {
             [$idStatus, $progress] = $this->syncStatusAndProgress($idStatus, $progress);
             $completedAt = $this->isCompletedStatus($idStatus) ? 'NOW()' : null;
             $stmt = $this->pdo->prepare("
-                INSERT INTO tasks (titleTask, description, dueDate, progress, isArchived, idCategory, idPriority, idStatus, completedAt, parentTaskId)
-                VALUES (:titleTask, :description, :dueDate, :progress, :isArchived, :idCategory, :idPriority, :idStatus,
+                INSERT INTO tasks (titleTask, description, dueDate, progress, isArchived, idCategory, idPriority, idStatus, difficulty, completedAt, parentTaskId)
+                VALUES (:titleTask, :description, :dueDate, :progress, :isArchived, :idCategory, :idPriority, :idStatus, :difficulty,
                         " . ($completedAt === null ? 'NULL' : 'CURRENT_TIMESTAMP') . ", :parentTaskId)
             ");
             $stmt->execute([
@@ -236,6 +306,7 @@ class TaskRepository
                 ':idCategory'  => $idCategory,
                 ':idPriority'  => $idPriority,
                 ':idStatus'    => $idStatus,
+                ':difficulty'  => $difficulty,
                 ':parentTaskId' => $parentTaskId,
             ]);
 
@@ -254,6 +325,9 @@ class TaskRepository
     public function update(Task $task, array $tagIds = []): bool
     {
         if ($task->getIdTask() === null) {
+            return false;
+        }
+        if (!in_array($task->getDifficulty(), ['Easy', 'Medium', 'Hard'], true)) {
             return false;
         }
 
@@ -284,6 +358,7 @@ class TaskRepository
                     idCategory  = :idCategory,
                     idPriority  = :idPriority,
                     idStatus    = :idStatus,
+                    difficulty  = :difficulty,
                     parentTaskId = :parentTaskId,
                     {$completedAtSql}
                 WHERE idTask = :idTask
@@ -302,6 +377,7 @@ class TaskRepository
                 ':idCategory'  => $task->getIdCategory(),
                 ':idPriority'  => $task->getIdPriority(),
                 ':idStatus'    => $idStatus,
+                ':difficulty'  => $task->getDifficulty(),
                 ':parentTaskId' => $task->getParentTaskId(),
             ]);
 
@@ -632,6 +708,14 @@ class TaskRepository
         $dateConds = ['t.isArchived = 0', 't.deletedAt IS NULL'];
         $params = [];
 
+        foreach (['created_from' => '>=', 'created_to' => '<='] as $key => $operator) {
+            $date = (string) ($filters[$key] ?? '');
+            if ($date !== '' && self::isValidDate($date)) {
+                $dateConds[] = 'DATE(t.createdAt) ' . $operator . ' :' . $key;
+                $params[':' . $key] = $date;
+            }
+        }
+
         if ($dateFrom !== null && preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateFrom)) {
             $dateConds[] = '(t.dueDate >= :dateFromFrom OR (t.dueDate IS NULL AND DATE(t.createdAt) >= :dateFromCreated))';
             $params[':dateFromFrom'] = $dateFrom;
@@ -652,6 +736,10 @@ class TaskRepository
         if (!empty($filters['tag']) && (int) $filters['tag'] > 0) {
             $dateConds[] = 'EXISTS (SELECT 1 FROM tasks_tags ft WHERE ft.idTask = t.idTask AND ft.idTag = :tag)';
             $params[':tag'] = (int) $filters['tag'];
+        }
+        if (in_array($filters['difficulty'] ?? null, ['Easy', 'Medium', 'Hard'], true)) {
+            $dateConds[] = 't.difficulty = :difficulty';
+            $params[':difficulty'] = $filters['difficulty'];
         }
 
         $whereSql = 'WHERE ' . implode(' AND ', $dateConds);
@@ -695,6 +783,15 @@ class TaskRepository
         ");
         $byPriorityStmt->execute($params);
 
+        $byDifficultyStmt = $this->pdo->prepare("
+            SELECT d.difficulty AS label, COUNT(t.idTask) AS total
+            FROM (SELECT 'Easy' AS difficulty UNION ALL SELECT 'Medium' UNION ALL SELECT 'Hard') d
+            LEFT JOIN tasks t ON t.difficulty=d.difficulty AND " . implode(' AND ', $dateConds) . "
+            GROUP BY d.difficulty
+            ORDER BY FIELD(d.difficulty, 'Easy', 'Medium', 'Hard')
+        ");
+        $byDifficultyStmt->execute($params);
+
         $byCategoryStmt = $this->pdo->prepare("
             SELECT c.categoryName AS label, COUNT(t.idTask) AS total
             FROM categories c
@@ -732,6 +829,13 @@ class TaskRepository
             $completedConds[] = 'DATE(t.completedAt) <= :completedTo';
             $completedParams[':completedTo'] = $dateTo;
         }
+        foreach (['created_from' => '>=', 'created_to' => '<='] as $key => $operator) {
+            $date = (string) ($filters[$key] ?? '');
+            if ($date !== '' && self::isValidDate($date)) {
+                $completedConds[] = 'DATE(t.createdAt) ' . $operator . ' :' . $key;
+                $completedParams[':' . $key] = $date;
+            }
+        }
         foreach (['priority' => 't.idPriority', 'category' => 't.idCategory'] as $key => $column) {
             if (!empty($filters[$key]) && (int) $filters[$key] > 0) {
                 $completedConds[] = $column . ' = :' . $key;
@@ -745,6 +849,10 @@ class TaskRepository
         if (!empty($filters['tag']) && (int) $filters['tag'] > 0) {
             $completedConds[] = 'EXISTS (SELECT 1 FROM tasks_tags ct WHERE ct.idTask=t.idTask AND ct.idTag=:tag)';
             $completedParams[':tag'] = (int) $filters['tag'];
+        }
+        if (in_array($filters['difficulty'] ?? null, ['Easy', 'Medium', 'Hard'], true)) {
+            $completedConds[] = 't.difficulty = :difficulty';
+            $completedParams[':difficulty'] = $filters['difficulty'];
         }
 
         $completedMonthlyStmt = $this->pdo->prepare("
@@ -766,12 +874,61 @@ class TaskRepository
         }
         unset($month);
 
+        $metricConds = [
+            't.isArchived=0',
+            't.deletedAt IS NULL',
+            "s.statusName='Completed'",
+            't.completedAt IS NOT NULL',
+            't.createdAt IS NOT NULL',
+        ];
+        $metricParams = [];
+        if ($dateFrom !== null && self::isValidDate($dateFrom)) {
+            $metricConds[] = 'COALESCE(t.dueDate, DATE(t.createdAt)) >= :metricDateFrom';
+            $metricParams[':metricDateFrom'] = $dateFrom;
+        }
+        if ($dateTo !== null && self::isValidDate($dateTo)) {
+            $metricConds[] = 'COALESCE(t.dueDate, DATE(t.createdAt)) <= :metricDateTo';
+            $metricParams[':metricDateTo'] = $dateTo;
+        }
+        foreach (['created_from' => '>=', 'created_to' => '<='] as $key => $operator) {
+            $date = (string) ($filters[$key] ?? '');
+            if ($date !== '' && self::isValidDate($date)) {
+                $metricConds[] = 'DATE(t.createdAt) ' . $operator . ' :' . $key;
+                $metricParams[':' . $key] = $date;
+            }
+        }
+        foreach (['status' => 't.idStatus', 'priority' => 't.idPriority', 'category' => 't.idCategory'] as $key => $column) {
+            if (!empty($filters[$key]) && (int) $filters[$key] > 0) {
+                $metricConds[] = $column . ' = :' . $key;
+                $metricParams[':' . $key] = (int) $filters[$key];
+            }
+        }
+        if (in_array($filters['difficulty'] ?? null, ['Easy', 'Medium', 'Hard'], true)) {
+            $metricConds[] = 't.difficulty = :difficulty';
+            $metricParams[':difficulty'] = $filters['difficulty'];
+        }
+        if (!empty($filters['tag']) && (int) $filters['tag'] > 0) {
+            $metricConds[] = 'EXISTS (SELECT 1 FROM tasks_tags mt WHERE mt.idTask=t.idTask AND mt.idTag=:tag)';
+            $metricParams[':tag'] = (int) $filters['tag'];
+        }
+        $metricsStmt = $this->pdo->prepare("
+            SELECT COUNT(*) AS completedCount,
+                   SUM(CASE WHEN t.dueDate IS NOT NULL AND DATE(t.completedAt) < t.dueDate THEN 1 ELSE 0 END) AS completedEarly,
+                   AVG(TIMESTAMPDIFF(SECOND, t.createdAt, t.completedAt)) AS averageCompletionSeconds
+            FROM tasks t JOIN statuses s ON s.idStatus=t.idStatus
+            WHERE " . implode(' AND ', $metricConds) . "
+        ");
+        $metricsStmt->execute($metricParams);
+        $completionMetrics = $metricsStmt->fetch() ?: [];
+
         return [
             'summary'    => $summary,
             'byStatus'   => $byStatusStmt->fetchAll(),
             'byPriority' => $byPriorityStmt->fetchAll(),
+            'byDifficulty' => $byDifficultyStmt->fetchAll(),
             'byCategory' => $byCategoryStmt->fetchAll(),
             'byMonth'    => $monthly,
+            'completionMetrics' => $completionMetrics,
         ];
     }
 
@@ -796,6 +953,17 @@ class TaskRepository
                 $placeholder = ':' . $key;
                 $conditions[] = 'COALESCE(t.dueDate, DATE(t.createdAt)) ' . $operator . ' ' . $placeholder;
                 $params[$placeholder] = $date;
+            }
+        }
+        if (in_array($filters['difficulty'] ?? null, ['Easy', 'Medium', 'Hard'], true)) {
+            $conditions[] = 't.difficulty=:difficulty';
+            $params[':difficulty'] = $filters['difficulty'];
+        }
+        foreach (['created_from' => '>=', 'created_to' => '<='] as $key => $operator) {
+            $date = (string) ($filters[$key] ?? '');
+            if ($date !== '' && self::isValidDate($date)) {
+                $conditions[] = 'DATE(t.createdAt) ' . $operator . ' :' . $key;
+                $params[':' . $key] = $date;
             }
         }
         $extra = $conditions === [] ? '' : ' AND ' . implode(' AND ', $conditions);
@@ -836,6 +1004,17 @@ class TaskRepository
                 $placeholder = ':' . $key;
                 $conditions[] = 'COALESCE(t.dueDate, DATE(t.createdAt)) ' . $operator . ' ' . $placeholder;
                 $params[$placeholder] = $date;
+            }
+        }
+        if (in_array($filters['difficulty'] ?? null, ['Easy', 'Medium', 'Hard'], true)) {
+            $conditions[] = 't.difficulty=:difficulty';
+            $params[':difficulty'] = $filters['difficulty'];
+        }
+        foreach (['created_from' => '>=', 'created_to' => '<='] as $key => $operator) {
+            $date = (string) ($filters[$key] ?? '');
+            if ($date !== '' && self::isValidDate($date)) {
+                $conditions[] = 'DATE(t.createdAt) ' . $operator . ' :' . $key;
+                $params[':' . $key] = $date;
             }
         }
         $extra = $conditions === [] ? '' : ' AND ' . implode(' AND ', $conditions);
@@ -879,6 +1058,17 @@ class TaskRepository
                 $params[$placeholder] = $date;
             }
         }
+        if (in_array($filters['difficulty'] ?? null, ['Easy', 'Medium', 'Hard'], true)) {
+            $conditions[] = 't.difficulty=:difficulty';
+            $params[':difficulty'] = $filters['difficulty'];
+        }
+        foreach (['created_from' => '>=', 'created_to' => '<='] as $key => $operator) {
+            $date = (string) ($filters[$key] ?? '');
+            if ($date !== '' && self::isValidDate($date)) {
+                $conditions[] = 'DATE(t.createdAt) ' . $operator . ' :' . $key;
+                $params[':' . $key] = $date;
+            }
+        }
         $extra = $conditions === [] ? '' : ' AND ' . implode(' AND ', $conditions);
         $stmt = $this->pdo->prepare("
             SELECT tg.tagName, COUNT(DISTINCT t.idTask) AS totalTasks
@@ -899,9 +1089,10 @@ class TaskRepository
             SELECT t.idTask, t.titleTask, t.description, t.dueDate, t.progress,
                    t.isArchived, t.createdAt, t.updatedAt, t.completedAt,
                    t.deletedAt, t.parentTaskId, t.idRecurrence,
-                   t.idCategory, c.categoryName, t.idPriority, p.priorityLevel,
+                   t.idCategory, c.categoryName, c.color AS categoryColor, t.idPriority, p.priorityLevel,
                    t.idStatus, s.statusName,
-                   GROUP_CONCAT(DISTINCT CONCAT(tg.idTag, ':', tg.tagName)
+                   t.difficulty,
+                   GROUP_CONCAT(DISTINCT CONCAT(tg.idTag, ':', HEX(tg.tagName), ':', tg.color)
                                 ORDER BY tg.tagName SEPARATOR '||') AS rawTags
             FROM tasks t
             JOIN categories c ON t.idCategory = c.idCategory
@@ -960,6 +1151,10 @@ class TaskRepository
                 $params[':' . $key] = (int) $filters[$key];
             }
         }
+        if (in_array($filters['difficulty'] ?? null, ['Easy', 'Medium', 'Hard'], true)) {
+            $conditions[] = 't.difficulty = :difficulty';
+            $params[':difficulty'] = $filters['difficulty'];
+        }
         if (!empty($filters['tag'])) {
             $conditions[] = 'EXISTS (SELECT 1 FROM tasks_tags sub WHERE sub.idTask=t.idTask AND sub.idTag=:tag)';
             $params[':tag'] = (int) $filters['tag'];
@@ -1001,7 +1196,7 @@ class TaskRepository
     {
         $stmt = $this->pdo->prepare("
             SELECT r.idRecurrence, r.frequency, r.intervalCount, r.anchorDay, r.anchorMonth, r.endsOn, r.nextDueDate,
-                   t.titleTask, t.description, t.idCategory, t.idPriority
+                   t.titleTask, t.description, t.idCategory, t.idPriority, t.difficulty
             FROM tasks t
             JOIN task_recurrences r ON r.idRecurrence=t.idRecurrence
             WHERE t.idTask=:taskId AND r.isEnabled=1
@@ -1022,11 +1217,15 @@ class TaskRepository
         if (!is_numeric($pending)) {
             throw new RuntimeException('Pending status is not configured.');
         }
+        $difficulty = (string) $series['difficulty'];
+        if (!in_array($difficulty, ['Easy', 'Medium', 'Hard'], true)) {
+            throw new RuntimeException('Recurring task has invalid difficulty.');
+        }
         $insert = $this->pdo->prepare("
             INSERT IGNORE INTO tasks
-                (titleTask, description, dueDate, progress, isArchived, idCategory, idPriority, idStatus, idRecurrence)
+                (titleTask, description, dueDate, progress, isArchived, idCategory, idPriority, idStatus, difficulty, idRecurrence)
             VALUES
-                (:title, :description, :dueDate, 0, 0, :category, :priority, :status, :recurrence)
+                (:title, :description, :dueDate, 0, 0, :category, :priority, :status, :difficulty, :recurrence)
         ");
         $insert->execute([
             ':title' => $series['titleTask'],
@@ -1035,6 +1234,7 @@ class TaskRepository
             ':category' => $series['idCategory'],
             ':priority' => $series['idPriority'],
             ':status' => (int) $pending,
+            ':difficulty' => $difficulty,
             ':recurrence' => $series['idRecurrence'],
         ]);
         $nextDate = $this->nextRecurrenceDate(
@@ -1165,8 +1365,9 @@ class TaskRepository
         if (!empty($row['rawTags'])) {
             foreach (explode('||', (string) $row['rawTags']) as $pair) {
                 if (str_contains($pair, ':')) {
-                    [$tagId, $tagName] = explode(':', $pair, 2);
-                    $tags[] = new Tag((int) $tagId, $tagName);
+                    [$tagId, $tagNameHex, $tagColor] = array_pad(explode(':', $pair, 3), 3, '#64748b');
+                    $decodedName = hex2bin($tagNameHex);
+                    $tags[] = new Tag((int) $tagId, $decodedName === false ? '' : $decodedName, null, $tagColor);
                 }
             }
         }
@@ -1189,7 +1390,9 @@ class TaskRepository
             progress: (int) ($row['progress'] ?? 0),
             parentTaskId: isset($row['parentTaskId']) ? (int) $row['parentTaskId'] : null,
             deletedAt: isset($row['deletedAt']) ? (string) $row['deletedAt'] : null,
-            recurrenceId: isset($row['idRecurrence']) ? (int) $row['idRecurrence'] : null
+            recurrenceId: isset($row['idRecurrence']) ? (int) $row['idRecurrence'] : null,
+            difficulty: (string) ($row['difficulty'] ?? 'Medium'),
+            categoryColor: (string) ($row['categoryColor'] ?? '#64748b')
         );
     }
 }

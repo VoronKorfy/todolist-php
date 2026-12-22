@@ -22,7 +22,12 @@ $dueAlerts  = $taskRepo->getDueNotifications(3);
 $errors = [];
 $titleTask   = '';
 $description = '';
-$dueDate     = '';
+$dueDate     = (string) ($_GET['dueDate'] ?? '');
+if ($dueDate !== '' && (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $dueDate)
+    || !checkdate((int) substr($dueDate, 5, 2), (int) substr($dueDate, 8, 2), (int) substr($dueDate, 0, 4)))) {
+    $dueDate = '';
+}
+$difficulty  = 'Medium';
 $progress    = 0;
 $idCategory  = 1;
 $idPriority  = 2;
@@ -38,6 +43,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $titleTask   = trim((string) ($_POST['titleTask'] ?? ''));
     $description = trim((string) ($_POST['description'] ?? ''));
     $dueDate     = trim((string) ($_POST['dueDate'] ?? ''));
+    $difficulty  = trim((string) ($_POST['difficulty'] ?? ''));
     $progressRaw = filter_var($_POST['progress'] ?? 0, FILTER_VALIDATE_INT);
     $progress    = $progressRaw === false ? -1 : $progressRaw;
     $idCategoryRaw = filter_var($_POST['idCategory'] ?? null, FILTER_VALIDATE_INT);
@@ -76,6 +82,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($progress < 0 || $progress > 100) {
         $errors[] = 'Progress must be between 0 and 100.';
     }
+    if (!in_array($difficulty, ['Easy', 'Medium', 'Hard'], true)) {
+        $errors[] = 'Select a valid difficulty.';
+    }
     if (!array_filter($categories, static fn(Category $c): bool => $c->getIdCategory() === $idCategory)) {
         $errors[] = 'Invalid category.';
     }
@@ -102,7 +111,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             idCategory: $idCategory,
             idPriority: $idPriority,
             idStatus: $idStatus,
-            progress: $progress
+            progress: $progress,
+            difficulty: $difficulty
         );
         $taskRepo->create($task, $selectedTagIds);
         Session::setFlash('success', 'Task "' . $titleTask . '" created successfully.');
@@ -175,6 +185,15 @@ renderHeader('New Task', 'index.php', $dueAlerts);
             </div>
 
             <div class="form-group">
+                <label for="difficulty">Difficulty *</label>
+                <select id="difficulty" name="difficulty" required>
+                    <?php foreach (['Easy', 'Medium', 'Hard'] as $level): ?>
+                        <option value="<?= e($level) ?>" <?= $difficulty === $level ? 'selected' : '' ?>><?= e($level) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+
+            <div class="form-group">
                 <label for="dueDate">Due Date (optional)</label>
                 <input type="date" id="dueDate" name="dueDate" value="<?= e($dueDate) ?>">
             </div>
@@ -191,7 +210,7 @@ renderHeader('New Task', 'index.php', $dueAlerts);
                         <label class="checkbox-pill">
                             <input type="checkbox" name="tags[]" value="<?= $tag->getIdTag() ?>"
                                 <?= in_array($tag->getIdTag(), $selectedTagIds, true) ? 'checked' : '' ?>>
-                            <span><?= e($tag->getTagName()) ?></span>
+                            <span class="color-label" style="--label-color:<?= e(safeColor($tag->getColor())) ?>"><?= e($tag->getTagName()) ?></span>
                         </label>
                     <?php endforeach; ?>
                 </div>

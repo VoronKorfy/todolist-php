@@ -22,7 +22,9 @@ class Task
         private int $progress = 0,
         private ?int $parentTaskId = null,
         private ?string $deletedAt = null,
-        private ?int $recurrenceId = null
+        private ?int $recurrenceId = null,
+        private string $difficulty = 'Medium',
+        private string $categoryColor = '#64748b'
     ) {}
 
     public function getIdTask(): ?int { return $this->idTask; }
@@ -44,6 +46,8 @@ class Task
     public function getParentTaskId(): ?int { return $this->parentTaskId; }
     public function getDeletedAt(): ?string { return $this->deletedAt; }
     public function getRecurrenceId(): ?int { return $this->recurrenceId; }
+    public function getDifficulty(): string { return $this->difficulty; }
+    public function getCategoryColor(): string { return $this->categoryColor; }
     public function isDeleted(): bool { return $this->deletedAt !== null; }
 
     public function isOverdue(): bool

@@ -41,6 +41,10 @@ assertTrue($cat->getIdCategory() === 1 && $cat->getCategoryName() === 'Universit
 assertTrue($prio->getIdPriority() === 4 && $prio->getPriorityLevel() === 'Urgent', 'Priority getters');
 assertTrue($stat->getIdStatus() === 1 && $stat->getStatusName() === 'Pending', 'Status getters');
 assertTrue($tag->getIdTag() === 2 && $tag->getTagName() === 'UFAZ', 'Tag getters');
+assertTrue($cat->getColor() === '#64748b' && $tag->getColor() === '#64748b', 'Lookup colors have a safe default');
+$coloredTask = new Task(9, 'Colored', null, null, 1, 1, 1, difficulty: 'Hard', categoryColor: '#123456');
+assertTrue($coloredTask->getDifficulty() === 'Hard' && $coloredTask->getCategoryColor() === '#123456', 'Task exposes difficulty and category color');
+assertTrue(safeColor('#12aBcF') === '#12aBcF' && safeColor('red;display:none') === '#64748b', 'CSS colors are restricted to safe hex values');
 assertTrue($task->getTitleTask() === 'Test Task' && count($task->getTags()) === 1, 'Task entity with Tag array');
 assertTrue($task->getProgress() === 0 && !$task->isArchived() && !$task->isDeleted(), 'Task defaults are active and incomplete');
 $todayForUnitTests = new DateTimeImmutable('today', new DateTimeZone('Asia/Baku'));
@@ -173,7 +177,7 @@ foreach (['Pending', 'Completed', 'Cancelled'] as $requiredStatus) {
 }
 
 // Remove stale test data left by interrupted runs.
-$stale = $pdo->prepare("DELETE FROM tasks WHERE titleTask IN ('__AUTO_TEST_TASK__','__AUTO_TEST_SUBTASK__','__AUTO_TEST_DEPENDENCY__','__AUTO_OVERDUE_TEST__','__AUTO_SOON_TEST__','__AUTO_MONTHLY_TEST__','__AUTO_YEARLY_TEST__','__AUTO_LOOKUP_TEST__','__AUTO_TAG_ARCHIVE_TEST__')");
+$stale = $pdo->prepare("DELETE FROM tasks WHERE titleTask IN ('__AUTO_TEST_TASK__','__AUTO_TEST_SUBTASK__','__AUTO_TEST_DEPENDENCY__','__AUTO_OVERDUE_TEST__','__AUTO_SOON_TEST__','__AUTO_MONTHLY_TEST__','__AUTO_YEARLY_TEST__','__AUTO_LOOKUP_TEST__','__AUTO_TAG_ARCHIVE_TEST__','__AUTO_DIFFICULTY_TEST__')");
 $stale->execute();
 $pdo->exec('DELETE FROM task_recurrences WHERE NOT EXISTS (SELECT 1 FROM tasks WHERE tasks.idRecurrence=task_recurrences.idRecurrence)');
 $pdo->exec("DELETE FROM categories WHERE categoryName LIKE '__AUTO_TEST_CATEGORY_%' AND idCategory NOT IN (SELECT idCategory FROM tasks)");
@@ -188,16 +192,19 @@ assertTrue($lookupRepo->createCategory(' ' . $categoryName . ' '), 'Category nam
 assertTrue(!$lookupRepo->createCategory(strtolower($categoryName)), 'Duplicate categories are rejected case-insensitively');
 assertTrue(!$lookupRepo->createCategory(''), 'Empty category names are rejected');
 assertTrue(!$lookupRepo->createCategory(str_repeat('x', 51)), 'Overlong category names are rejected');
+assertTrue(!$lookupRepo->createCategory('__AUTO_BAD_COLOR__', 'red'), 'Invalid category colors are rejected');
 $createdCategoryStmt = $pdo->prepare('SELECT idCategory FROM categories WHERE categoryName=:name');
 $createdCategoryStmt->execute([':name' => $categoryName]);
 $testCategoryId = (int) $createdCategoryStmt->fetchColumn();
 assertTrue($testCategoryId > 0, 'Created category can be retrieved');
-assertTrue($lookupRepo->updateCategory($testCategoryId, $renamedCategory), 'Category can be renamed');
+assertTrue($lookupRepo->updateCategory($testCategoryId, $renamedCategory, '#123456'), 'Category can be renamed and colored');
 assertTrue($lookupRepo->updateCategory($testCategoryId, $renamedCategory), 'Unchanged category update succeeds');
 assertTrue(!$lookupRepo->updateCategory($testCategoryId, 'University'), 'Category rename rejects duplicate names');
 assertTrue(!$lookupRepo->updateCategory(0, $renamedCategory), 'Invalid category IDs are rejected');
+assertTrue(!$lookupRepo->updateCategory($testCategoryId, $renamedCategory, 'url(javascript:alert(1))'), 'Invalid category colors are rejected on update');
 
-assertTrue($lookupRepo->createTag('#' . $tagName), 'Tag names normalize a leading hash');
+assertTrue($lookupRepo->createTag('#' . $tagName, '#abcdef'), 'Tag names normalize a leading hash and retain color');
+assertTrue(!$lookupRepo->createTag('__AUTO_BAD_COLOR__', 'currentColor'), 'Invalid tag colors are rejected');
 assertTrue(!$lookupRepo->createTag($tagName), 'Duplicate tags are rejected');
 assertTrue(!$lookupRepo->createTag(strtoupper($tagName)), 'Duplicate tags are rejected case-insensitively');
 assertTrue(!$lookupRepo->createTag('###'), 'Hash-only tag names are rejected');
@@ -206,7 +213,7 @@ $createdTagStmt = $pdo->prepare('SELECT idTag FROM tags WHERE tagName=:name');
 $createdTagStmt->execute([':name' => $tagName]);
 $testTagId = (int) $createdTagStmt->fetchColumn();
 assertTrue($testTagId > 0, 'Created tag can be retrieved');
-assertTrue($lookupRepo->updateTag($testTagId, '#' . $renamedTag), 'Tag can be renamed and normalized');
+assertTrue($lookupRepo->updateTag($testTagId, '#' . $renamedTag, '#abcdef'), 'Tag can be renamed, normalized, and colored');
 assertTrue($lookupRepo->updateTag($testTagId, $renamedTag), 'Unchanged tag update succeeds');
 assertTrue(!$lookupRepo->updateTag($testTagId, 'Urgent'), 'Tag rename rejects duplicate names');
 assertTrue(!$lookupRepo->updateTag(0, $renamedTag), 'Invalid tag IDs are rejected');
@@ -221,6 +228,14 @@ $farFuture = $today->modify('+10 years')->format('Y-m-d');
 // Create a test task with its many-to-many tags.
 $newId = $repo->createTask('__AUTO_TEST_TASK__', 'Unit test note', $testDueDate, $categoryId, $priorityId, $statusIds['Pending'], $tagIds);
 assertTrue($newId > 0, "Created test task with ID={$newId}");
+assertTrue($repo->findById($newId)?->getDifficulty() === 'Medium', 'Existing task creation defaults to Medium difficulty');
+$difficultyId = $repo->createTask('__AUTO_DIFFICULTY_TEST__', null, $today->format('Y-m-d'), $categoryId, $priorityId, $statusIds['Pending'], [], 0, false, null, 'Hard');
+assertTrue($repo->findById($difficultyId)?->getDifficulty() === 'Hard', 'Task repository persists allowed difficulty');
+assertTrue(in_array($difficultyId, array_map(static fn(Task $item): int => (int) $item->getIdTask(), $repo->getCalendarTasks($today->format('Y-m-d'), $today->format('Y-m-d'))), true), 'Calendar query returns tasks for the requested date');
+$todayGroups = $repo->getTodayGroups($today->format('Y-m-d'));
+assertTrue(in_array($difficultyId, array_map(static fn(Task $item): int => (int) $item->getIdTask(), $todayGroups['today']), true), 'Today query groups due-today tasks');
+$repo->softDelete($difficultyId);
+assertTrue($repo->permanentlyDeleteTask($difficultyId), 'Difficulty test task can be cleaned up');
 $distributionTagStmt = $pdo->prepare('SELECT tagName FROM tags WHERE idTag=:idTag');
 $distributionTagStmt->execute([':idTag' => $tagIds[1]]);
 $distributionTagName = (string) $distributionTagStmt->fetchColumn();
@@ -255,13 +270,17 @@ assertTrue($activeTagCount() === $baselineTagCount, 'Permanent deletion leaves d
 $lookupTaskId = $repo->createTask('__AUTO_LOOKUP_TEST__', null, null, $testCategoryId, $priorityId, $statusIds['Pending'], [$testTagId]);
 assertTrue($lookupTaskId > 0, 'Created task for lookup deletion checks');
 assertTrue(!$lookupRepo->deleteCategory($testCategoryId), 'Category in use cannot be deleted');
+assertTrue(($lookupRepo->getCategoryTaskCounts()[$testCategoryId]['active'] ?? 0) === 1, 'Category counts include active task usage');
+assertTrue(($lookupRepo->getTagTaskCounts()[$testTagId]['active'] ?? 0) === 1, 'Tag counts include active task usage');
+assertTrue($lookupRepo->deleteCategory($testCategoryId, $categoryId), 'Category tasks can be reassigned transactionally before deletion');
+$reassignedTask = $repo->findById($lookupTaskId);
+assertTrue($reassignedTask !== null && $reassignedTask->getIdCategory() === $categoryId, 'Category reassignment preserves task references');
 assertTrue($lookupRepo->deleteTag($testTagId), 'Tag can be deleted');
 $tagLinkCount = $pdo->prepare('SELECT COUNT(*) FROM tasks_tags WHERE idTask=:task AND idTag=:tag');
 $tagLinkCount->execute([':task' => $lookupTaskId, ':tag' => $testTagId]);
 assertTrue((int) $tagLinkCount->fetchColumn() === 0, 'Deleting a tag cascades its task links');
 $repo->softDelete($lookupTaskId);
 assertTrue($repo->permanentlyDeleteTask($lookupTaskId), 'Test task can be permanently deleted from Trash');
-assertTrue($lookupRepo->deleteCategory($testCategoryId), 'Unused category can be deleted');
 assertTrue($repo->getUpcomingTasks(10, ['date_from' => $farFuture]) === [], 'Upcoming table obeys Dashboard date filters');
 $overdueId = $repo->createTask('__AUTO_OVERDUE_TEST__', null, $today->modify('-5 days')->format('Y-m-d'), $categoryId, $priorityId, $statusIds['Pending']);
 assertTrue(count($repo->getOverdueTasks(10)) >= 1, 'Overdue table includes overdue task');
@@ -296,7 +315,7 @@ assertTrue((int) $filteredStats['summary']['totalTasks'] >= 1, 'Dashboard aggreg
 assertTrue(is_array($repo->getTagDistribution(['category' => $categoryId, 'date_from' => $rangeFrom, 'date_to' => $rangeTo])), 'Tag distribution accepts dashboard date filters');
 assertTrue($repo->getTagDistribution(['date_from' => $farFuture, 'date_to' => $farFuture]) === [], 'Tag distribution obeys dashboard date filters');
 
-$completedUpdate = new Task($newId, '__AUTO_TEST_TASK__', 'Unit test note', $testDueDate, $categoryId, $priorityId, $statusIds['Completed'], 'University', 'Urgent', 'Completed', [], false, null, null, 5);
+$completedUpdate = new Task($newId, '__AUTO_TEST_TASK__', 'Unit test note', $testDueDate, $categoryId, $priorityId, $statusIds['Completed'], 'University', 'Urgent', 'Completed', [], false, null, null, 5, difficulty: 'Hard');
 assertTrue($repo->update($completedUpdate, [1, 2]), 'Updated full task with Completed status');
 $_fullUpdated = $repo->findById($newId);
 assertTrue($_fullUpdated !== null && $_fullUpdated->getProgress() === 100, 'Full update synchronizes Completed progress');
@@ -306,6 +325,12 @@ $updated = $repo->updateStatus($newId, $statusIds['Completed']);
 assertTrue($updated === true, 'Updated status to Completed');
 $_completed = $repo->findById($newId);
 assertTrue($_completed !== null && $_completed->getProgress() === 100, 'Completed status synchronizes progress to 100');
+$completionStats = $repo->getDashboardStats(null, null, [
+    'created_from' => $today->format('Y-m-d'),
+    'created_to' => $today->format('Y-m-d'),
+]);
+assertTrue((int) ($completionStats['completionMetrics']['completedEarly'] ?? 0) >= 1, 'Analytics counts tasks completed before their due date');
+assertTrue(count(array_filter($completionStats['byDifficulty'], static fn(array $row): bool => $row['label'] === 'Hard')) === 1, 'Analytics returns the difficulty distribution');
 assertTrue($repo->updateStatus($newId, $statusIds['Pending']), 'Moved completed task back to Pending');
 $_pending = $repo->findById($newId);
 assertTrue($_pending !== null && $_pending->getProgress() === 99, 'Pending status removes 100 percent progress');
@@ -328,6 +353,11 @@ assertTrue($repo->configureRecurrence($newId, 'daily', 2, $today->modify('+40 da
 assertTrue($repo->updateStatus($newId, $statusIds['Completed']), 'Completed recurring task');
 $recurrence = $repo->getRecurrence($newId);
 assertTrue($recurrence !== null && $recurrence['nextDueDate'] === $today->modify('+9 days')->format('Y-m-d'), 'Generated next recurring occurrence');
+if ($recurrence !== null) {
+    $occurrenceDifficulty = $pdo->prepare('SELECT difficulty FROM tasks WHERE idRecurrence=:series AND idTask<>:template LIMIT 1');
+    $occurrenceDifficulty->execute([':series' => $recurrence['idRecurrence'], ':template' => $newId]);
+    assertTrue($occurrenceDifficulty->fetchColumn() === 'Hard', 'Recurring occurrence preserves task difficulty');
+}
 $occurrenceTagCount = $pdo->prepare('SELECT COUNT(*) FROM tasks_tags tt JOIN tasks t ON t.idTask=tt.idTask WHERE t.idRecurrence=:series AND t.idTask<>:template');
 $occurrenceTagCount->execute([':series' => $recurrence['idRecurrence'], ':template' => $newId]);
 assertTrue((int) $occurrenceTagCount->fetchColumn() === count($tagIds), 'Recurring occurrence inherits task tags');

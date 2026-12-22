@@ -9,10 +9,15 @@ function renderHeader(string $pageTitle, string $activeNav, array $dueNotificati
     $stylesheetVersion = filemtime(__DIR__ . '/../css/style.css') ?: 1;
     $navItems = [
         'index.php'     => 'New Task',
-        'list.php'      => 'Task List',
+        'today.php'     => 'Today',
+        'calendar.php'  => 'Calendar',
+        'list.php'      => 'All Tasks',
+        'list.php?view=archived' => 'Archive',
         'kanban.php'    => 'Kanban Board',
         'dashboard.php' => 'Dashboard',
-        'settings.php'  => 'Categories & Tags',
+        'dashboard.php#statistics' => 'Statistics',
+        'settings.php#categories' => 'Categories',
+        'settings.php#tags' => 'Tags',
     ];
     ?>
 <!DOCTYPE html>
@@ -30,7 +35,7 @@ function renderHeader(string $pageTitle, string $activeNav, array $dueNotificati
         <a class="brand" href="index.php">TaskManager</a>
         <nav class="nav-links" aria-label="Main navigation">
             <?php foreach ($navItems as $href => $label): ?>
-                <a href="<?= e($href) ?>" class="<?= $activeNav === $href ? 'active' : '' ?>"><?= e($label) ?></a>
+                <a href="<?= e($href) ?>" class="<?= $activeNav === $href || ($activeNav === 'settings.php' && $href === 'settings.php#categories') ? 'active' : '' ?>"><?= e($label) ?></a>
             <?php endforeach; ?>
         </nav>
     </div>
@@ -123,4 +128,9 @@ function relativeDueDate(?string $date): string
         1 => 'tomorrow',
         default => $days > 0 ? "in {$days} days" : abs($days) . ' days ago',
     };
+}
+
+function safeColor(string $color): string
+{
+    return preg_match('/^#[0-9a-fA-F]{6}$/', $color) === 1 ? $color : '#64748b';
 }

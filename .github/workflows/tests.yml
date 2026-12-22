@@ -54,5 +54,8 @@ jobs:
           mysql --host=127.0.0.1 --user=root todolist_php_test < sql/schema.sql
           mysql --host=127.0.0.1 --user=root todolist_php_test < sql/migration_v2.sql
           mysql --host=127.0.0.1 --user=root todolist_php_test < sql/migration_v3.sql
+          mysql --host=127.0.0.1 --user=root todolist_php_test -e "ALTER TABLE tasks DROP COLUMN difficulty; ALTER TABLE categories DROP COLUMN color; ALTER TABLE tags DROP COLUMN color"
+          mysql --host=127.0.0.1 --user=root todolist_php_test < sql/migration_v4.sql
+          mysql --host=127.0.0.1 --user=root todolist_php_test < sql/migration_v4.sql
       - name: Test PHP database integration
         run: php tests/run_tests.php

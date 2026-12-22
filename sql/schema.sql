@@ -1,6 +1,7 @@
 CREATE TABLE IF NOT EXISTS categories (
   idCategory TINYINT UNSIGNED NOT NULL AUTO_INCREMENT,
   categoryName VARCHAR(50) NOT NULL,
+  color CHAR(7) NOT NULL DEFAULT '#64748b',
   PRIMARY KEY (idCategory),
   UNIQUE KEY uq_category_name (categoryName)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
@@ -22,6 +23,7 @@ CREATE TABLE IF NOT EXISTS statuses (
 CREATE TABLE IF NOT EXISTS tags (
   idTag INT UNSIGNED NOT NULL AUTO_INCREMENT,
   tagName VARCHAR(50) NOT NULL,
+  color CHAR(7) NOT NULL DEFAULT '#64748b',
   PRIMARY KEY (idTag),
   UNIQUE KEY uq_tag_name (tagName)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
@@ -42,6 +44,7 @@ CREATE TABLE IF NOT EXISTS tasks (
   idCategory TINYINT UNSIGNED NOT NULL DEFAULT 1,
   idPriority TINYINT UNSIGNED NOT NULL DEFAULT 1,
   idStatus TINYINT UNSIGNED NOT NULL DEFAULT 1,
+  difficulty ENUM('Easy', 'Medium', 'Hard') NOT NULL DEFAULT 'Medium',
   PRIMARY KEY (idTask),
   CONSTRAINT chk_task_progress CHECK (progress BETWEEN 0 AND 100),
   CONSTRAINT fk_tasks_category FOREIGN KEY (idCategory) REFERENCES categories (idCategory),

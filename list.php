@@ -81,6 +81,9 @@ $statusId    = !empty($activeFilters['status']) ? (int) $activeFilters['status']
 $priorityId  = !empty($activeFilters['priority']) ? (int) $activeFilters['priority'] : null;
 $categoryId  = !empty($activeFilters['category']) ? (int) $activeFilters['category'] : null;
 $tagId       = !empty($activeFilters['tag']) ? (int) $activeFilters['tag'] : null;
+$difficulty  = in_array(($activeFilters['difficulty'] ?? ''), ['Easy', 'Medium', 'Hard'], true)
+    ? (string) $activeFilters['difficulty']
+    : '';
 $search      = trim((string) ($activeFilters['search'] ?? ''));
 $noDeadline  = !empty($activeFilters['no_deadline']);
 $sort        = (string) ($activeFilters['sort'] ?? 'priority_desc');
@@ -93,6 +96,7 @@ $taskFilters = [
     'priority'      => $priorityId,
     'category'      => $categoryId,
     'tag'           => $tagId,
+    'difficulty'    => $difficulty,
     'search'        => $search !== '' ? $search : null,
     'no_deadline'   => $noDeadline,
     'archived_only' => $view === 'archived',
@@ -118,13 +122,14 @@ $exportQuery = http_build_query([
     'priority'    => $priorityId,
     'category'    => $categoryId,
     'tag'         => $tagId,
+    'difficulty'  => $difficulty,
     'search'      => $search,
     'no_deadline' => $noDeadline ? '1' : '',
     'sort'        => $sort,
     'overdue'     => $overdue ? '1' : '',
 ]);
 
-renderHeader('Task List', 'list.php', $dueAlerts);
+renderHeader('Task List', $view === 'archived' ? 'list.php?view=archived' : 'list.php', $dueAlerts);
 ?>
 <main class="container">
     <?php if ($flash !== null): ?>
@@ -179,6 +184,13 @@ renderHeader('Task List', 'list.php', $dueAlerts);
                 <?php endforeach; ?>
             </select>
 
+            <select name="difficulty" aria-label="Filter by difficulty">
+                <option value="">All Difficulties</option>
+                <?php foreach (['Easy', 'Medium', 'Hard'] as $level): ?>
+                    <option value="<?= e($level) ?>" <?= $difficulty === $level ? 'selected' : '' ?>><?= e($level) ?></option>
+                <?php endforeach; ?>
+            </select>
+
             <select name="status" aria-label="Filter by status">
                 <option value="">All Statuses</option>
                 <?php foreach ($statuses as $st): ?>
@@ -229,6 +241,7 @@ renderHeader('Task List', 'list.php', $dueAlerts);
                             <th>Task</th>
                             <th>Category</th>
                             <th>Priority</th>
+                            <th>Difficulty</th>
                             <th>Progress</th>
                             <th>Status (Quick Update)</th>
                             <th>Due Date</th>
@@ -245,12 +258,13 @@ renderHeader('Task List', 'list.php', $dueAlerts);
                                         <div class="muted small"><?= e($task->getDescription()) ?></div>
                                     <?php endif; ?>
                                 </td>
-                                <td><?= e($task->getCategoryName()) ?></td>
+                                <td><span class="color-label" style="--label-color:<?= e(safeColor($task->getCategoryColor())) ?>"><?= e($task->getCategoryName()) ?></span></td>
                                 <td>
                                     <span class="badge priority-<?= strtolower(e($task->getPriorityLevel())) ?>">
                                         <?= e($task->getPriorityLevel()) ?>
                                     </span>
                                 </td>
+                                <td><span class="badge difficulty-<?= strtolower(e($task->getDifficulty())) ?>"><?= e($task->getDifficulty()) ?></span></td>
                                 <td style="min-width:110px;">
                                     <div class="task-progress">
                                         <div class="task-progress-value" style="width:<?= $task->getProgress() ?>%;"></div>
@@ -287,7 +301,7 @@ renderHeader('Task List', 'list.php', $dueAlerts);
                                         <span class="muted">—</span>
                                     <?php else: ?>
                                         <?php foreach ($task->getTags() as $tag): ?>
-                                            <span class="tag-chip">#<?= e($tag->getTagName()) ?></span>
+                                            <span class="tag-chip" style="--label-color:<?= e(safeColor($tag->getColor())) ?>">#<?= e($tag->getTagName()) ?></span>
                                         <?php endforeach; ?>
                                     <?php endif; ?>
                                 </td>

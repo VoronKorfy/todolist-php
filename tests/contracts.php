@@ -32,10 +32,19 @@ $tests[] = ['Apache rules deny private source and configuration paths', static f
     }
 }];
 $tests[] = ['all application pages use the shared layout', static function () use ($read): void {
-    foreach (['index.php', 'list.php', 'edit.php', 'kanban.php', 'dashboard.php', 'settings.php'] as $page) {
+    foreach (['index.php', 'list.php', 'edit.php', 'kanban.php', 'dashboard.php', 'settings.php', 'today.php', 'calendar.php'] as $page) {
         if (strpos($read($page), "require_once __DIR__ . '/src/Layout.php'") === false) {
             throw new RuntimeException("{$page} does not use the shared layout");
         }
+    }
+}];
+$tests[] = ['navigation preserves Dashboard and links directly to Statistics', static function () use ($read): void {
+    $layout = $read('src/Layout.php');
+    $dashboard = $read('dashboard.php');
+    if (strpos($layout, "'dashboard.php' => 'Dashboard'") === false
+        || strpos($layout, "'dashboard.php#statistics' => 'Statistics'") === false
+        || strpos($dashboard, '<div class="charts-grid" id="statistics">') === false) {
+        throw new RuntimeException('Dashboard and Statistics navigation must remain separately accessible');
     }
 }];
 $tests[] = ['settings page has a semantic primary heading', static function () use ($read): void {
@@ -84,14 +93,46 @@ $tests[] = ['dashboard charts have accessible labels and safe inline JSON encodi
     $source = $read('dashboard.php');
     $css = $read('css/style.css');
     preg_match_all('~<canvas\b[^>]*role="img"[^>]*aria-label=~i', $source, $canvases);
-    if (count($canvases[0]) !== 5
-        || substr_count($source, 'class="chart-plot"') !== 5
+    if (count($canvases[0]) !== 6
+        || substr_count($source, 'class="chart-plot"') !== 6
         || preg_match('~JSON_HEX_TAG\s*\|\s*JSON_HEX_AMP\s*\|\s*JSON_HEX_APOS\s*\|\s*JSON_HEX_QUOT~', $source) !== 1
         || preg_match('~\.chart-plot\s*\{[^}]*position:\s*relative;[^}]*min-height:\s*0;[^}]*flex:\s*1\s+1\s+auto;~', $css) !== 1
         || preg_match('~@media\s*\(max-width:\s*900px\)\s*\{[^}]*\.navbar\s*\{\s*position:\s*static;~s', $css) !== 1
         || preg_match('~\.dashboard-tables\s*>\s*\.card\s*\{[^}]*min-width:\s*0;~', $css) !== 1
         || preg_match('~\.charts-grid,\s*\.dashboard-tables\s*\{\s*grid-template-columns:\s*minmax\(0,\s*1fr\);~', $css) !== 1) {
         throw new RuntimeException('Dashboard chart accessibility or JSON encoding contract failed');
+    }
+}];
+$tests[] = ['new task workflow pages and difficulty migration are integrated safely', static function () use ($read): void {
+    $migration = $read('sql/migration_v4.sql');
+    $repository = $read('src/Repository/TaskRepository.php');
+    $calendar = $read('calendar.php');
+    foreach (['today.php', 'calendar.php'] as $page) {
+        if (strpos($read($page), "require_once __DIR__ . '/src/Repository/TaskRepository.php'") === false) {
+            throw new RuntimeException("{$page} must load task data from the repository");
+        }
+    }
+    if (preg_match('~^\s*USE\b~im', $migration) === 1
+        || strpos($migration, "VALUES ('4')") === false
+        || strpos($repository, "['Easy', 'Medium', 'Hard']") === false
+        || strpos($repository, 'getTodayGroups') === false
+        || strpos($repository, 'getCalendarTasks') === false
+        || strpos($repository, "s.statusName NOT IN ('Completed','Cancelled')") === false
+        || strpos($calendar, "monday this week") === false
+        || strpos($calendar, 'index.php?dueDate=') === false) {
+        throw new RuntimeException('Difficulty migration or SQL-powered calendar features are incomplete');
+    }
+}];
+$tests[] = ['lookup colors and counts are managed with safe reassignment', static function () use ($read): void {
+    $lookup = $read('src/Repository/LookupRepository.php');
+    $settings = $read('settings.php');
+    if (strpos($lookup, "/^#[0-9a-fA-F]{6}$/") === false
+        || strpos($lookup, 'getCategoryTaskCounts') === false
+        || strpos($lookup, 'getTagTaskCounts') === false
+        || strpos($lookup, 'beginTransaction()') === false
+        || strpos($settings, 'replacementCategory') === false
+        || substr_count($settings, 'type="color"') !== 4) {
+        throw new RuntimeException('Lookup color validation, counts, or transactional category reassignment is missing');
     }
 }];
 $tests[] = ['dashboard tag distribution counts filtered active task rows', static function () use ($read): void {
@@ -105,7 +146,7 @@ $tests[] = ['Kanban filtering is an accessible GET form handled by PHP', static 
     $css = $read('css/style.css');
     if (preg_match('~<form method="get" action="kanban\.php" class="filter-bar kanban-filter" aria-label="Filter Kanban tasks">~', $kanban) !== 1
         || preg_match('~<label for="kanbanSearch">Search tasks</label>\s*<input type="search" id="kanbanSearch" name="search"~', $kanban) !== 1
-        || strpos($kanban, "\$taskRepo->findAll(['sort' => 'priority_desc', 'search' => \$search])") === false
+        || strpos($kanban, "\$taskRepo->findAll(['sort' => 'priority_desc', 'search' => \$search, 'difficulty' => \$difficulty])") === false
         || strpos($kanban, "$('.js-kanban-card')") !== false
         || strpos($kanban, 'indexOf(q)') !== false
         || preg_match('~\.kanban-column\s*\{~', $css) !== 1
@@ -173,7 +214,7 @@ $tests[] = ['horizontal form buttons align with their input and select controls'
     foreach ([
         '~\.filter-bar\s+input,[\r\n\s]*\.filter-bar\s+select,[\r\n\s]*\.filter-bar\s+textarea\s*\{[^}]*margin-bottom:\s*0;~',
         '~\.dashboard-filter\s*\{\s*grid-template-columns:\s*repeat\(4,\s*minmax\(0,\s*1fr\)\);~',
-        '~\.kanban-filter\s*\{\s*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+auto\s+auto;~',
+        '~\.kanban-filter\s*\{\s*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+minmax\(150px,\s*auto\)\s+auto\s+auto;~',
         '~\.kanban-filter\s+\.btn\s*\{[^}]*min-width:\s*120px;~',
         '~\.lookup-add-form,\s*\.crud-row\s*\{[^}]*align-items:\s*center;~',
         '~\.crud-form,\s*\.tag-crud-form\s*\{[^}]*align-items:\s*center;~',
@@ -199,7 +240,7 @@ $tests[] = ['dashboard filters are server-submitted GET controls', static functi
     if (preg_match('~<form method="get" action="dashboard\.php" class="filter-bar dashboard-filter">~', $source) !== 1) {
         throw new RuntimeException('Dashboard filter form must submit with GET');
     }
-    foreach (['date_from', 'date_to', 'category', 'status', 'priority', 'tag'] as $name) {
+    foreach (['date_from', 'date_to', 'created_from', 'created_to', 'category', 'status', 'priority', 'tag', 'difficulty'] as $name) {
         if (strpos($source, 'name="' . $name . '"') === false) {
             throw new RuntimeException("Dashboard is missing {$name} filter");
         }
@@ -261,13 +302,17 @@ $tests[] = ['schema import does not select/create a database or drop user data',
 $tests[] = ['migrations are repeatable and record their schema versions', static function () use ($read): void {
     $migrationV2 = $read('sql/migration_v2.sql');
     $migrationV3 = $read('sql/migration_v3.sql');
+    $migrationV4 = $read('sql/migration_v4.sql');
     if (preg_match('~information_schema\.COLUMNS~i', $migrationV2) !== 1
         || preg_match('~INSERT IGNORE INTO schema_migrations\s*\(version\)\s*VALUES\s*\(\'2\'\)~i', $migrationV2) !== 1
         || preg_match('~information_schema\.STATISTICS~i', $migrationV3) !== 1
-        || preg_match('~INSERT IGNORE INTO schema_migrations\s*\(version\)\s*VALUES\s*\(\'3\'\)~i', $migrationV3) !== 1) {
+        || preg_match('~INSERT IGNORE INTO schema_migrations\s*\(version\)\s*VALUES\s*\(\'3\'\)~i', $migrationV3) !== 1
+        || preg_match('~information_schema\.COLUMNS~i', $migrationV4) !== 1
+        || preg_match('~INSERT IGNORE INTO schema_migrations\s*\(version\)\s*VALUES\s*\(\'4\'\)~i', $migrationV4) !== 1
+        || preg_match('~^\s*USE\b~im', $migrationV4) === 1) {
         throw new RuntimeException('Migration version/idempotence markers are missing');
     }
-    foreach ([$migrationV2, $migrationV3] as $migration) {
+    foreach ([$migrationV2, $migrationV3, $migrationV4] as $migration) {
         if (preg_match('~^\s*DROP\s+(?:TABLE|DATABASE)\b~im', $migration) === 1) {
             throw new RuntimeException('Migration contains a destructive DROP statement');
         }
@@ -297,7 +342,7 @@ $tests[] = ['bonus SQL demonstrates required joins, aggregation, ordering, and N
 }];
 $tests[] = ['CI runs PHP and MySQL checks without Node tooling', static function () use ($read): void {
     $workflow = $read('.github/workflows/tests.yml');
-    foreach (['image: mysql:8.0', 'TEST_DB_NAME: todolist_php_test', 'sql/schema.sql', 'sql/migration_v2.sql', 'sql/migration_v3.sql', 'php tests/contracts.php', 'php tests/run_tests.php --unit-only', 'php tests/run_tests.php'] as $required) {
+    foreach (['image: mysql:8.0', 'TEST_DB_NAME: todolist_php_test', 'sql/schema.sql', 'sql/migration_v2.sql', 'sql/migration_v3.sql', 'DROP COLUMN difficulty', 'DROP COLUMN color', 'sql/migration_v4.sql', 'php tests/contracts.php', 'php tests/run_tests.php --unit-only', 'php tests/run_tests.php'] as $required) {
         if (strpos($workflow, $required) === false) {
             throw new RuntimeException("CI workflow is missing {$required}");
         }

@@ -9,7 +9,11 @@ require_once __DIR__ . '/src/Repository/TaskRepository.php';
 
 Session::start();
 $search = trim((string) ($_GET['search'] ?? ''));
-$searchQuery = $search !== '' ? '?search=' . rawurlencode($search) : '';
+$difficulty = in_array(($_GET['difficulty'] ?? ''), ['Easy', 'Medium', 'Hard'], true)
+    ? (string) $_GET['difficulty']
+    : '';
+$kanbanFilters = array_filter(['search' => $search, 'difficulty' => $difficulty], static fn(string $value): bool => $value !== '');
+$searchQuery = $kanbanFilters !== [] ? '?' . http_build_query($kanbanFilters) : '';
 
 $pdo = Database::getConnection();
 $lookupRepo = new LookupRepository($pdo);
@@ -33,7 +37,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $statuses  = $lookupRepo->getAllStatuses();
-$tasks     = $taskRepo->findAll(['sort' => 'priority_desc', 'search' => $search]);
+$tasks     = $taskRepo->findAll(['sort' => 'priority_desc', 'search' => $search, 'difficulty' => $difficulty]);
 $dueAlerts = $taskRepo->getDueNotifications(3);
 $flash     = Session::getFlash();
 
@@ -65,6 +69,15 @@ renderHeader('Kanban Board', 'kanban.php', $dueAlerts);
                 <input type="search" id="kanbanSearch" name="search"
                        value="<?= e($search) ?>" placeholder="Search task titles or notes...">
             </div>
+            <div>
+                <label for="kanbanDifficulty">Difficulty</label>
+                <select id="kanbanDifficulty" name="difficulty">
+                    <option value="">All difficulties</option>
+                    <?php foreach (['Easy', 'Medium', 'Hard'] as $level): ?>
+                        <option value="<?= e($level) ?>" <?= $difficulty === $level ? 'selected' : '' ?>><?= e($level) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
             <button type="submit" class="btn btn-primary">Search</button>
             <?php if ($search !== ''): ?>
                 <a href="kanban.php" class="btn btn-secondary">Clear</a>
@@ -91,9 +104,10 @@ renderHeader('Kanban Board', 'kanban.php', $dueAlerts);
                                         <span class="badge priority-<?= strtolower(e($task->getPriorityLevel())) ?>">
                                             <?= e($task->getPriorityLevel()) ?>
                                         </span>
+                                        <span class="badge difficulty-<?= strtolower(e($task->getDifficulty())) ?>"><?= e($task->getDifficulty()) ?></span>
                                     </div>
                                     <div class="muted small kanban-task-meta">
-                                        <?= e($task->getCategoryName()) ?>
+                                        <span class="color-label" style="--label-color:<?= e(safeColor($task->getCategoryColor())) ?>"><?= e($task->getCategoryName()) ?></span>
                                         <?php if ($task->getDueDate() !== null): ?>
                                             • <?= e($task->getDueDate()) ?>
                                         <?php endif; ?>

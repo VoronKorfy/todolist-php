@@ -51,6 +51,7 @@ $progress    = $task->getProgress();
 $idCategory  = $task->getIdCategory();
 $idPriority  = $task->getIdPriority();
 $idStatus    = $task->getIdStatus();
+$difficulty  = $task->getDifficulty();
 $isArchived  = $task->isArchived();
 $selectedTagIds = array_map(static fn(Tag $t): int => $t->getIdTag(), $task->getTags());
 
@@ -95,6 +96,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $titleTask   = trim((string) ($_POST['titleTask'] ?? ''));
     $description = trim((string) ($_POST['description'] ?? ''));
     $dueDate     = trim((string) ($_POST['dueDate'] ?? ''));
+    $difficulty  = trim((string) ($_POST['difficulty'] ?? ''));
     $progressRaw = filter_var($_POST['progress'] ?? 0, FILTER_VALIDATE_INT);
     $progress    = $progressRaw === false ? -1 : $progressRaw;
     $idCategoryRaw = filter_var($_POST['idCategory'] ?? null, FILTER_VALIDATE_INT);
@@ -133,6 +135,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($progress < 0 || $progress > 100) {
         $errors[] = 'Progress must be between 0 and 100.';
     }
+    if (!in_array($difficulty, ['Easy', 'Medium', 'Hard'], true)) {
+        $errors[] = 'Select a valid difficulty.';
+    }
     if (!array_filter($categories, static fn(Category $c): bool => $c->getIdCategory() === $idCategory)) {
         $errors[] = 'Invalid category.';
     }
@@ -159,6 +164,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             idCategory: $idCategory,
             idPriority: $idPriority,
             idStatus: $idStatus,
+            difficulty: $difficulty,
             isArchived: $isArchived,
             progress: $progress,
             parentTaskId: $task->getParentTaskId()
@@ -242,6 +248,15 @@ renderHeader('Edit Task #' . $idTask, 'list.php');
             </div>
 
             <div class="form-group">
+                <label for="difficulty">Difficulty *</label>
+                <select id="difficulty" name="difficulty" required>
+                    <?php foreach (['Easy', 'Medium', 'Hard'] as $level): ?>
+                        <option value="<?= e($level) ?>" <?= $difficulty === $level ? 'selected' : '' ?>><?= e($level) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+
+            <div class="form-group">
                 <label for="dueDate">Due Date (optional)</label>
                 <input type="date" id="dueDate" name="dueDate" value="<?= e($dueDate) ?>">
             </div>
@@ -258,7 +273,7 @@ renderHeader('Edit Task #' . $idTask, 'list.php');
                         <label class="checkbox-pill">
                             <input type="checkbox" name="tags[]" value="<?= $tag->getIdTag() ?>"
                                 <?= in_array($tag->getIdTag(), $selectedTagIds, true) ? 'checked' : '' ?>>
-                            <span><?= e($tag->getTagName()) ?></span>
+                            <span class="color-label" style="--label-color:<?= e(safeColor($tag->getColor())) ?>"><?= e($tag->getTagName()) ?></span>
                         </label>
                     <?php endforeach; ?>
                 </div>

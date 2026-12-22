@@ -2,7 +2,7 @@
 
 ## Features
 
-Task CRUD, archive/restore/Trash recovery, subtasks, cycle-checked dependencies, repeat schedules, status quick updates, Kanban board, category and tag CRUD, tag assignment, filters, sorting, pagination, CSV/ICS export, print view, dashboard charts, overdue/upcoming lists, and due-date alerts.
+Task CRUD with Easy/Medium/Hard difficulty, archive/restore/Trash recovery, subtasks, cycle-checked dependencies, repeat schedules, status quick updates, Today planner, monthly Calendar, Kanban board, colored categories and tags with usage counts, filters, sorting, pagination, CSV/ICS export, print view, dashboard charts, completion analytics, overdue/upcoming lists, and due-date alerts.
 
 ## Requirements
 
@@ -14,14 +14,14 @@ Task CRUD, archive/restore/Trash recovery, subtasks, cycle-checked dependencies,
 ## Local Setup
 
 1. Create/select an empty database, then import `sql/schema.sql`. It does not create, drop, or select a database.
-2. For an existing database, take a backup, then run `sql/migration_v2.sql` followed by `sql/migration_v3.sql`. Both migrations are safe to rerun.
+2. For an existing database, take a backup, then run `sql/migration_v2.sql`, `sql/migration_v3.sql`, and `sql/migration_v4.sql` in order. All migrations are safe to rerun.
 3. Copy `config/database.example.php` to `config/database.php`, or set `DB_HOST`, `DB_NAME`, `DB_USER`, and `DB_PASS`.
 4. Start PHP: `php -S localhost:8000`.
 5. Open `http://localhost:8000/index.php`.
 
 ## Alwaysdata Deployment
 
-1. Create a MySQL database in Alwaysdata and select it in phpMyAdmin. For a fresh install import `sql/schema.sql`; for an existing install back it up and apply `migration_v2.sql` then `migration_v3.sql`.
+1. Create a MySQL database in Alwaysdata and select it in phpMyAdmin. For a fresh install import `sql/schema.sql`; for an existing install back it up and apply `migration_v2.sql`, `migration_v3.sql`, then `migration_v4.sql`. The migration scripts contain no `USE` statement; choose the intended schema in the hosting SQL interface before importing.
 2. Upload the project into the site directory.
 3. Configure `DB_HOST`, `DB_NAME`, `DB_USER`, and `DB_PASS` in the hosting environment. The build archive intentionally omits the local `config/database.php`.
 4. Set the PHP timezone to `Asia/Baku`; the application calls `date_default_timezone_set('Asia/Baku')` and PDO sets `+04:00`.
@@ -41,7 +41,7 @@ categories (1) --------< tasks >-------- (1) priorities
                            >--------< tasks_tags >-------- (1) tags
 ```
 
-`tasks_tags` is the associative table for the tasks-to-tags many-to-many relationship. Its primary key is `(idTask, idTag)`. All lookup and task foreign keys use InnoDB constraints. `tasks.completedAt` records when completion occurred for accurate monthly reports.
+`tasks_tags` is the associative table for the tasks-to-tags many-to-many relationship. Its primary key is `(idTask, idTag)`. All lookup and task foreign keys use InnoDB constraints. `tasks.completedAt` records when completion occurred for accurate monthly reports. `tasks.difficulty` is an Easy/Medium/Hard enum with a stable Medium default; category and tag colors are validated six-digit hex values.
 `task_dependencies` uses the pair `(idTask, dependsOnTask)` as its primary key and rejects cycles in application logic. `task_recurrences` stores schedule rules; each generated occurrence is linked back to its recurrence row. `deletedAt` implements recoverable Trash without erasing task history.
 
 ## Business Rules
@@ -62,7 +62,7 @@ GitHub Actions runs PHP linting, PHP contract and unit tests, and the full integ
 
 ## SQL Bonus
 
-`sql/bonus_queries.sql` includes JOIN, LEFT JOIN, RIGHT JOIN, WHERE, GROUP BY, HAVING, ORDER BY, and NULL/NOT NULL examples. `sql/migration_v3.sql` adds subtasks, cycle-checked dependencies, repeat schedules, and soft-delete support.
+`sql/bonus_queries.sql` includes JOIN, LEFT JOIN, RIGHT JOIN, WHERE, GROUP BY, HAVING, ORDER BY, and NULL/NOT NULL examples. `sql/migration_v3.sql` adds subtasks, cycle-checked dependencies, repeat schedules, and soft-delete support. `sql/migration_v4.sql` adds difficulty and category/tag colors.
 
 ## Submission Package
 
@@ -75,11 +75,12 @@ The database is normalized into categories, priorities, statuses, tasks, tags, a
 Tasks support CRUD, archive, recoverable Trash, subtasks, and task dependencies.
 The status and progress fields are synchronized server-side to preserve the Completed and 100 percent invariant.
 Cancelled tasks are excluded from completion rates and overdue counts.
-The dashboard supports date, category, status, priority, and tag filters.
-It provides status, priority, category, tag, and monthly charts.
+The Today page groups overdue, due-today, next-seven-day, and in-progress tasks using Asia/Baku dates. The monthly Calendar uses a Monday-first grid with per-day task creation links.
+The dashboard supports due/created date, category, status, priority, tag, and difficulty filters.
+It provides status, priority, difficulty, category, tag, and monthly charts plus early-completion and average-duration metrics.
 Overdue and upcoming task tables highlight deadline risks.
 The task list includes search, sorting, pagination, CSV export, ICS calendar export, and print support.
-Category and tag maintenance supports create, update, and delete operations.
+Category and tag maintenance supports create, update, delete, color selection, and active/archived usage counts; category deletion can reassign tasks transactionally.
 The application uses parameterized PDO queries and InnoDB foreign keys.
 The `Asia/Baku` timezone is applied consistently in PHP and MySQL session settings.
 Alwaysdata-compatible configuration and database migration scripts are included.
