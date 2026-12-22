@@ -595,6 +595,10 @@ table tbody tr:hover {
     margin: 14px 0 0;
 }
 
+.dashboard-tables > .card {
+    min-width: 0;
+}
+
 .task-relations {
     margin-top: 24px;
     padding-top: 16px;
@@ -785,7 +789,7 @@ table tbody tr:hover {
 
     .charts-grid,
     .dashboard-tables {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
     }
 
     .dashboard-filter {

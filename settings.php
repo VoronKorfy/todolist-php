@@ -77,6 +77,7 @@ $flash      = Session::getFlash();
 renderHeader('Categories & Tags', 'settings.php', $dueAlerts);
 ?>
 <main class="container">
+    <h1>Categories &amp; Tags</h1>
     <?php if ($flash !== null): ?>
         <div class="alert <?= $flash['type'] === 'error' ? 'alert-error' : 'alert-success' ?>">
             <?= e($flash['message']) ?>

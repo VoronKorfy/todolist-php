@@ -38,6 +38,11 @@ $tests[] = ['all application pages use the shared layout', static function () us
         }
     }
 }];
+$tests[] = ['settings page has a semantic primary heading', static function () use ($read): void {
+    if (preg_match('~<main\b[^>]*>[\s\S]*?<h1>\s*Categories\s*&amp;\s*Tags\s*</h1>~', $read('settings.php')) !== 1) {
+        throw new RuntimeException('Categories & Tags page must have a primary heading');
+    }
+}];
 $tests[] = ['every POST form contains one CSRF token and its handler verifies it', static function () use ($read): void {
     $postForms = 0;
     foreach (['index.php', 'list.php', 'edit.php', 'kanban.php', 'dashboard.php', 'settings.php'] as $page) {
@@ -83,7 +88,9 @@ $tests[] = ['dashboard charts have accessible labels and safe inline JSON encodi
         || substr_count($source, 'class="chart-plot"') !== 5
         || preg_match('~JSON_HEX_TAG\s*\|\s*JSON_HEX_AMP\s*\|\s*JSON_HEX_APOS\s*\|\s*JSON_HEX_QUOT~', $source) !== 1
         || preg_match('~\.chart-plot\s*\{[^}]*position:\s*relative;[^}]*min-height:\s*0;[^}]*flex:\s*1\s+1\s+auto;~', $css) !== 1
-        || preg_match('~@media\s*\(max-width:\s*900px\)\s*\{[^}]*\.navbar\s*\{\s*position:\s*static;~s', $css) !== 1) {
+        || preg_match('~@media\s*\(max-width:\s*900px\)\s*\{[^}]*\.navbar\s*\{\s*position:\s*static;~s', $css) !== 1
+        || preg_match('~\.dashboard-tables\s*>\s*\.card\s*\{[^}]*min-width:\s*0;~', $css) !== 1
+        || preg_match('~\.charts-grid,\s*\.dashboard-tables\s*\{\s*grid-template-columns:\s*minmax\(0,\s*1fr\);~', $css) !== 1) {
         throw new RuntimeException('Dashboard chart accessibility or JSON encoding contract failed');
     }
 }];
